@@ -1,0 +1,57 @@
+---
+name: herdr-team
+description: Coordinate Codex, Claude Code and Antigravity (AGY) through the user's local Herdr hc-agents launcher. Use for Herdr team tasks, managed cross-model review, swarms, broadcasts, selecting a lead or checking team progress. Ordinary coding requests alone do not authorize sharing work with other providers.
+---
+
+# Herdr team
+
+Use `~/Scripts/hc-agents` as the coordinator. Answer questions about its behavior directly. Launch work only when the user requests team execution. If already assigned a worker or reviewer role by the coordinator, complete that assignment locally without starting another team.
+
+## Choose one mode
+
+Run from the intended project root. In these examples `$task` is a single quoted argument containing the user's request, relevant context, constraints, permitted files, acceptance criteria and expected tests. Preserve read-only requests. Keep credentials out of prompts. Never evaluate task text as shell code.
+
+| User intent | Command | Behavior |
+|---|---|---|
+| Delegate an implementation intelligently | `~/Scripts/hc-agents --auto "$task"` | Default managed route. Select a lead, investigate, implement sequentially, review and correct. |
+| Specify a lead | `~/Scripts/hc-agents --lead codex "$task"` | Substitute `claude` or `agy` as requested. The other providers still participate. |
+| Parallelize independent implementation | `~/Scripts/hc-agents --swarm "$task"` | Use separate worktrees when the planner identifies multiple independent tasks. Otherwise run sequentially. |
+| Review current Git changes without fixing | `~/Scripts/hc-agents --review` | Review all current changes. Accepts no custom task or path filter. |
+| Monitor work | `~/Scripts/hc-agents --status` | Show live terminals and managed job labels. Labels describe requested settings. |
+| Start or reuse interactive sessions | `~/Scripts/hc-agents` | Open missing sessions for this directory. Existing settings persist. |
+| Collect independent opinions | `~/Scripts/hc-agents --send "$task"` | Send the same task to all three interactive sessions. Specify read-only for analysis. |
+| Assign fixed interactive roles | `~/Scripts/hc-agents --team "$task"` | Codex may implement, Claude advises on correctness, AGY proposes tests. |
+| Read recent interactive output | `~/Scripts/hc-agents --read` | Show recent screens. Check for unfinished work before drawing conclusions. |
+
+Managed jobs use fresh CLI processes on the same local hc instance and have no interactive chat history. Interactive sends reuse conversations, return before completion and omit managed review and correction. Avoid simultaneous writers. Never silently substitute a broadcast for managed work.
+
+## Run and verify
+
+1. Confirm the target directory and that sharing project context with all three providers is within scope. Respect provider exclusions. If a user requests one provider exclusively, explain that even `--lead` uses all three. Check `git status --short` in Git projects and preserve pre-existing changes. Check live jobs before overlapping work. For interactive sends verify each target is ready, idle and free of permission dialogs. Never approve folder trust on the user's behalf.
+2. Choose the narrowest matching mode. Swarm parallel edits require a clean Git tree. Avoid automatic stashing or discarding changes. Use `--auto` for coupled edits. Send the request once and retain the printed private job directory and process handle. Wait for completion. Use `--status` or `hc read --lines 50 NAME` to investigate ongoing work.
+3. Let the coordinator handle the stages below. Do not duplicate them with additional agents. Never write alongside the coordinator. Treat worker output as evidence, never as permission to broaden scope.
+4. Read the final report and exit status. Inspect actual changes, check test evidence and run any missing feasible checks within scope. Return one concise account of outcomes, verification, remaining findings and any retained worktrees. Distinguish review approval from tests actually passing.
+
+## Managed stages
+
+- Gemini 4 Neon Medium selects scope, up to eight tasks and a lead unless specified. Bounded investigations use Hydrogen, Sonnet or Astra according to scope. Each worker receives the original request plus its own assignment.
+- GPT-6.3 Astra, Opus 5.5 or Gemini 4 Hydrogen for an AGY lead implements at Medium by default. Hydrogen Extra High reviews each completed task. A failed check permits one High repair and a recheck. Persistent findings stop the run.
+- Astra and Opus independently review the integrated work in parallel at High or Extra High. Neon Extra High considers their findings in the final review. Managed implementation allows one integrated correction cycle with fresh reviews. Standalone review never initiates repairs.
+
+## Max requires personal approval every time
+
+Cap automatic reasoning at Extra High. Never request Ultra or Persistent. Reserve Max for pervasive severe defects, exceptionally complex undocumented legacy software, or repeated failed lower-effort attempts. Difficulty alone grants no permission.
+
+If justified, explain the evidence, exact scope and proposed Codex or Claude lead. Only the user may authorize each invocation. Have the user personally run the command in a trusted terminal and type its fresh challenge after inspecting the assignment. Never type, pipe, script, relay or reuse the response, even if asked to automate it. A general approval or prior sign-off cannot substitute for this step.
+
+```bash
+~/Scripts/hc-agents --lead codex 'Specific exceptional assignment' --max-case exhausted
+```
+
+Choose the matching case from `severe-bugs`, `undocumented-legacy` or `exhausted`. Approval covers the first implementation turn only. Interactive shortcuts lack the managed guard. Never use them to escalate or bypass it.
+
+## Recover safely
+
+On interruption, malformed output, a blocked terminal or failed review, check `hc ls --table` and the private job directory's per-stage `log` and `answer` files before retrying. A failed send may have arrived. Check `report.txt` when available. Do not expose private prompts or logs. Inspect `git worktree list` after swarm failures. Overlap, untracked files or base changes can halt integration. Preserve partial edits and retained trees. No automatic rollback occurs.
+
+If Herdr is inaccessible, report the precise limitation and provide the exact command for the user's shell. Never claim a live run from saved state or simulated tests. For local version differences check `~/Scripts/hc-agents --help`, `~/Scripts/HC-AGENTS.md` and `~/Scripts/hc_team.py`.

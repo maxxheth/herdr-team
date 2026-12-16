@@ -1,0 +1,4 @@
+interface:
+  display_name: "Herdr Team"
+  short_description: "Coordinate Codex, Claude and AGY through Herdr"
+  default_prompt: "Use $herdr-team to coordinate this project task and verify the results."
