@@ -1,11 +1,11 @@
 ---
 name: herdr-team
-description: Coordinate Codex, Claude Code and Antigravity (AGY) through the user's local Herdr hc-agents launcher. Use for Herdr team tasks, managed cross-model review, swarms, broadcasts, selecting a lead or checking team progress. Ordinary coding requests alone do not authorize sharing work with other providers.
+description: Coordinate Codex, Claude Code and Antigravity (AGY) through the user's local Herdr hc-agents launcher. Use for Herdr team tasks, managed cross-model review, swarms, broadcasts, selecting a lead or checking team progress. Also use for coding, scripting and software development when standing user instructions authorize automatic delegation and team work would materially help.
 ---
 
 # Herdr team
 
-Use `~/Scripts/hc-agents` as the coordinator. Answer questions about its behavior directly. Launch work only when the user requests team execution. If already assigned a worker or reviewer role by the coordinator, complete that assignment locally without starting another team.
+Use `~/Scripts/hc-agents` as the coordinator. Answer questions about its behavior directly. Launch work when the user requests team execution directly or through applicable standing instructions. Honor opt-outs and provider restrictions. If already assigned a worker or reviewer role by the coordinator, complete that assignment locally without starting another team.
 
 ## Choose one mode
 
