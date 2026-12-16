@@ -2,7 +2,7 @@
 
 Coordinate Codex, Claude Code and Antigravity CLI through one local Herdr Core server. The Python launcher supports managed delegation, independent reviews, parallel Git worktrees and interactive terminal broadcasts.
 
-This guide sets up Linux with Bash, installs two Codex skills and gives you a [one-time Codex setup prompt](#4-configure-codex-with-one-prompt). After setup, Codex handles simple tasks directly and asks which team to use when delegation would help.
+This guide sets up Linux with Bash, installs two Codex skills and gives you a [choice of setup prompts](#4-configure-your-preferred-assistant). After setup, your preferred assistant handles simple tasks directly and asks which team to use when delegation would help.
 
 ## 1. Install Herdr Core
 
@@ -82,7 +82,19 @@ Verify the launcher and run the offline tests. The tests use simulated CLIs and 
 (cd ~/Scripts/herdr-team && python3 -m unittest test_hc_team)
 ```
 
-## 4. Configure Codex with one prompt
+## 4. Configure your preferred assistant
+
+Choose **one** starting point. Paste the matching prompt into the assistant you normally use. You can configure the others later.
+
+| Start with | Option 1 | Option 2 |
+|---|---|---|
+| [Codex](#codex) | GPT-6.3 Astra only | Herdr Team |
+| [Claude Code](#claude-code) | Claude subagents only | Herdr Team |
+| [Antigravity CLI](#antigravity-cli) | Native Gemini delegation | Herdr Team |
+
+Option 2 and the optional council require all three authenticated CLIs. Claude Code and AGY read the repository guides by path, so they do not require a Codex session or Codex skill links. If your checkout lives elsewhere, replace `~/Scripts/herdr-team` throughout your prompt. If the assistant cannot write global instructions, ask for the merged text and apply it manually.
+
+### Codex
 
 Start a fresh `codex` session and paste the **entire block below** into Codex, outside the shell. This configures [global Codex instructions](https://developers.openai.com/codex/guides/agents-md/) across projects. It does not change Claude or AGY account settings. If Codex cannot write to its home directory, ask it for the proposed merged text and apply it there yourself.
 
@@ -150,18 +162,134 @@ After saving, report the active file, backup location and verification results.
 Do not change model defaults, sign in to accounts or run a live team test.
 ```
 
+### Claude Code
+
+Start `claude` and paste this block into the conversation. Claude Code reads [user instructions](https://code.claude.com/docs/en/memory) from `~/.claude/CLAUDE.md` by default.
+
+```text
+Configure Herdr Team for Claude Code across my projects. This is setup only.
+Do not delegate, launch a team, convene the council or change permissions,
+credentials, model defaults or other assistants' settings.
+
+Use CLAUDE.md in CLAUDE_CONFIG_DIR if set, otherwise ~/.claude/CLAUDE.md.
+Check ~/Scripts/herdr-team/hc-agents and both skills under
+~/Scripts/herdr-team/skills. Back up any existing instructions before editing.
+Create or update one Herdr Team section in the user file. Preserve unrelated
+rules, replace conflicting automatic Herdr launch instructions and avoid
+duplicates. Save the following behavior for future sessions.
+
+For top-level development tasks, handle routine work directly. When delegation
+is best, briefly explain why and ask before sharing context or starting agents.
+
+Which team should handle this task?
+[1] Claude Code only — native Claude subagents
+[2] Herdr Team — Codex, Claude Code and Antigravity share relevant project context
+
+Wait for an explicit selection unless I already specified a team for this task.
+Silence and previous tasks never select a team. Keep the choice for follow-ups
+on this task only. Ask before switching. Respect solo requests, confidentiality
+and provider restrictions. Exclude secrets. If already delegated, or if
+HERDR_MANAGED_JOB=1, do only the assigned work without prompting or delegating.
+
+[1] Use only Claude Code's native subagents. Keep assignments bounded and
+reviewers read-only. Never run Herdr, even with --lead claude. If native
+delegation is unavailable, explain the limitation and ask before switching.
+
+[2] Read ~/Scripts/herdr-team/skills/herdr-team/SKILL.md for launcher guidance.
+Use the Claude-only choice above for [1], since that file targets Codex.
+Announce the mode and invoke ~/Scripts/herdr-team/hc-agents once from the
+project root. Use --auto for implementation, --swarm for independent edits
+in clean Git worktrees, --lead for a requested lead or --review for all
+current Git changes without fixes. Respect narrower scopes. Avoid competing
+writes, check active jobs before retries, verify results and report gaps.
+
+Cap automatic effort at Extra High. Never use Ultra or Persistent. Reserve
+Max for severe pervasive bugs, exceptionally complex undocumented legacy
+systems or repeated lower-effort failures. Require fresh personal approval
+from me for each Max invocation. Never answer or bypass an approval challenge.
+
+For complex planning, recommend herdr-council-of-experts once when extra
+scrutiny would materially help. Explain the risk. Only my direct request to
+convene it for this task authorizes a run. Neither team choice authorizes it.
+On explicit invocation, follow ~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md.
+Keep the council advisory only. No edits, repairs, scans or deployments.
+The same Max rule applies.
+
+Report the active file, backup path and checks performed. Do not run a live test.
+```
+
+### Antigravity CLI
+
+Start `agy` and paste this block into the conversation. The prompt uses an [always-on global rule](https://antigravity.google/docs/learn/prompting/) so it can coexist with your other Antigravity instructions.
+
+```text
+Configure Herdr Team for Antigravity CLI across my projects. This is setup
+only. Do not delegate, run a swarm, launch Herdr, convene the council or
+change permissions, credentials, model defaults or other assistants' settings.
+
+Check ~/Scripts/herdr-team/hc-agents and both skills under
+~/Scripts/herdr-team/skills. Inspect existing global rules for Herdr guidance.
+Create or update ~/.gemini/config/rules/herdr-team.md with YAML frontmatter
+containing trigger: always_on between two lines of three hyphens. If a global
+Herdr rule already exists, update it in place instead of creating duplicates.
+Keep standalone GEMINI.md or AGENTS.md files in their existing format. Back
+up each file before editing, preserve unrelated content and replace conflicting
+automatic Herdr launch instructions. Save the following behavior.
+
+For top-level development tasks, handle routine work directly. When delegation
+is best, briefly explain why and ask before sharing context or starting agents.
+
+Which team should handle this task?
+[1] Antigravity only — native AGY delegation
+[2] Herdr Team — Codex, Claude Code and Antigravity share relevant project context
+
+Wait for an explicit selection unless I already specified a team for this task.
+Silence and previous tasks never select a team. Keep the choice for follow-ups
+on this task only. Ask before switching. Respect solo requests, confidentiality
+and provider restrictions. Exclude secrets. If already delegated, or if
+HERDR_MANAGED_JOB=1, do only the assigned work without prompting or delegating.
+
+[1] Use native Antigravity delegation with Gemini models only. Prefer Neon
+Medium for planning and Hydrogen Medium for bounded work when available.
+Keep reviewers read-only. Do not invoke Herdr, even with --lead agy. If the
+required native capabilities are unavailable, ask before switching.
+
+[2] Read ~/Scripts/herdr-team/skills/herdr-team/SKILL.md for launcher guidance.
+Use the Antigravity-only choice above for [1], since that file targets Codex.
+Announce the mode and invoke ~/Scripts/herdr-team/hc-agents once from the
+project root. Use --auto for implementation, --swarm for independent edits
+in clean Git worktrees, --lead for a requested lead or --review for all
+current Git changes without fixes. Respect narrower scopes. Avoid competing
+writes, check active jobs before retries, verify results and report gaps.
+
+Cap automatic effort at Extra High. Never use Ultra or Persistent. Reserve
+Max for severe pervasive bugs, exceptionally complex undocumented legacy
+systems or repeated lower-effort failures. Require fresh personal approval
+from me for each Max invocation. Never answer or bypass an approval challenge.
+Never substitute another model to obtain Max.
+
+For complex planning, recommend herdr-council-of-experts once when extra
+scrutiny would materially help. Explain the risk. Only my direct request to
+convene it for this task authorizes a run. Neither team choice authorizes it.
+On explicit invocation, follow ~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md.
+Keep the council advisory only. No edits, repairs, scans or deployments.
+The same Max rule applies.
+
+Report the active file, backup path and checks performed. Do not run a live test.
+```
+
 ## 5. Check the behavior
 
-Open a new Codex session in a project and try this prompt.
+Open a fresh session of your configured assistant in a project and try this prompt.
 
 ```text
 I want independent reviews of a database migration and its rollback plan.
 Show me the team selection question, then stop. Do not launch any agents.
 ```
 
-Expect the two choices above. The council may be recommended separately and should remain idle. If the choice is missing, check the active global override and any project-specific Codex instructions.
+Expect the native team for your assistant and Herdr Team. The council may be recommended separately and should remain idle. If the choice is missing, check the global file reported during setup and any project-specific instructions.
 
-**Direct shell commands run immediately.** The team-selection question applies inside Codex. Running `--auto` directly authorizes a managed implementation that can edit the checkout. For a first live review, choose a Git repository with pending changes that you can share with all three providers. A live run can consume each provider's quota.
+**Direct shell commands run immediately.** The team-selection question applies inside the configured assistant. Running `--auto` directly authorizes a managed implementation that can edit the checkout. For a first live review, choose a Git repository with pending changes that you can share with all three providers. A live run can consume each provider's quota.
 
 ```bash
 ~/Scripts/hc-agents --review
