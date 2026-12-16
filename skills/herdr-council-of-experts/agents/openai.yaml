@@ -1,0 +1,7 @@
+interface:
+  display_name: "Herdr Council of Experts"
+  short_description: "Explicit, read-only planning and expert review"
+  default_prompt: "Use $herdr-council-of-experts to assess this plan and report risks, disagreements and evidence gaps."
+
+policy:
+  allow_implicit_invocation: false

@@ -18,6 +18,11 @@ MODELS = {
     "agy": "gemini-4-neon",
     "hydrogen": "gemini-4-hydrogen",
 }
+COUNCIL_MODELS = {
+    "astra": MODELS["codex"],
+    "fable": "claude-fable-5-2",
+    "neon": "gemini-4-neon-xhigh",
+}
 LEADS = ("codex", "claude", "agy")
 SCOPES = ("trivial", "small", "medium", "large", "complex", "massive")
 LIMITS = {
@@ -36,15 +41,37 @@ WRITE = """Implement only the assigned scope, respect the user's constraints, ru
 checks, and list the changed paths and test evidence. If no edits requested, stay read only.
 Return {"verdict":"done" or "blocked","summary":"result, paths, tests and limitations"}. """
 # Keep task text out of hc's argv and capture clean output before terminal rendering.
-RUNNER = """import subprocess,sys,pathlib
+RUNNER = r"""import json,os,subprocess,sys,pathlib
+os.environ["HERDR_MANAGED_JOB"]="1"
 d=pathlib.Path(sys.argv[1])
 args=sys.argv[2:]
 prompt=(d/'prompt').read_text()
 if args[0]=='codex':
     result=subprocess.run(args+['-o',str(d/'answer'),'-'],input=prompt.encode())
+elif args[0]=='agy' and '--input-format' in args:
+    packet=json.dumps({"event":"user","message":{"content":prompt}})+"\n"
+    result=subprocess.run(args,input=packet.encode(),stdout=subprocess.PIPE)
+    try:
+        if result.returncode:
+            raise ValueError
+        events=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        if any(not isinstance(e,dict) or e.get("event")=="error" for e in events):
+            raise ValueError
+        reply, = [e.get("result") for e in events if e.get("event")=="result"]
+        if (not isinstance(reply,dict) or reply.get("status")!="SUCCESS"
+                or not isinstance(reply.get("response"),str)):
+            raise ValueError
+        (d/'answer').write_text(reply["response"])
+    except ValueError:
+        (d/'agy-error.log').write_bytes(result.stdout)
+        print("AGY response failed, see agy-error.log", file=sys.stderr)
+        sys.exit(result.returncode or 1)
 else:
     with (d/'answer').open('wb') as out:
-        result=subprocess.run(args+[prompt],stdin=subprocess.DEVNULL,stdout=out)
+        if args[0]=='claude':
+            result=subprocess.run(args,input=prompt.encode(),stdout=out)
+        else:
+            result=subprocess.run(args+[prompt],stdin=subprocess.DEVNULL,stdout=out)
 sys.exit(result.returncode)
 """
 
@@ -65,9 +92,12 @@ def pool(items, function):
         return list(executor.map(function, items))
 
 
-def approve(lead, case, task, root):
+def approve(lead, case, task, root, *, council=False):
+    eligible = ("astra", "fable") if council else ("codex", "claude")
+    models = COUNCIL_MODELS if council else MODELS
+    action = "council opinion" if council else "implementation"
     check(
-        lead in ("codex", "claude")
+        lead in eligible
         and case in ("severe-bugs", "undocumented-legacy", "exhausted"),
         "Invalid Max request",
     )
@@ -77,7 +107,7 @@ def approve(lead, case, task, root):
     )
     nonce = secrets.token_hex(5)
     phrase = f"APPROVE MAX {lead} {nonce}"
-    print(f"One Max implementation only | {MODELS[lead]} | {case} | {root!r}\n{task!r}")
+    print(f"One Max {action} only | {models[lead]} | {case} | {root!r}\n{task!r}")
     check(
         input(f"Type {phrase} to sign off, anything else cancels\n> ") == phrase,
         "Max cancelled. No escalation authorized.",
@@ -145,6 +175,48 @@ def parse(text):
     return answer
 
 
+def launch(run, root, name, model, effort, prompt, cmd):
+    folder = run / name
+    folder.mkdir()
+    check(len(prompt.encode()) < 120000, "Job input too large. Split this task.")
+    (folder / "prompt").write_text(prompt)
+    tag = f"{run.name[-8:]}-{name}"[:32]
+    print(f"{tag}  {model}  {effort}", flush=True)
+    argv = [
+        "hc",
+        "run",
+        "--no-parent",
+        "--timeout",
+        "86400",
+        "--cwd",
+        str(root),
+        "--name",
+        tag,
+        "--label",
+        "managed=hc-agents",
+        "--label",
+        "model=" + model,
+        "--label",
+        "effort=" + effort,
+        "--",
+        sys.executable,
+        "-c",
+        RUNNER,
+        str(folder),
+        *cmd,
+    ]
+    with (folder / "log").open("wb") as log:
+        rc = sp.run(argv, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT).returncode
+    log = folder / ("agy-error.log" if (folder / "agy-error.log").exists() else "log")
+    check(rc == 0, f"{tag} exited {rc}. Check {log} and hc ls before retrying.")
+    try:
+        return parse((folder / "answer").read_text())
+    except (ValueError, RuntimeError, FileNotFoundError) as exc:
+        raise RuntimeError(
+            f"Missing or invalid response from {tag}. Inspect {folder}/log and answer."
+        ) from exc
+
+
 class Team:
     def __init__(self, root, task, case=None):
         self.root, self.task, self.case = root, task, case
@@ -158,42 +230,17 @@ class Team:
             approve(role, case, self.task + "\n" + instructions, self.root)
         else:
             check(effort in ("low", "medium", "high", "xhigh"), "Effort denied")
-        folder = self.run / name
-        folder.mkdir()
         prompt = RULES + instructions + "\nOriginal request " + json.dumps(self.task)
-        check(len(prompt.encode()) < 120000, "Job input too large. Split this task.")
-        (folder / "prompt").write_text(prompt)
-        tag = f"{self.run.name[-8:]}-{name}"[:32]
-        print(f"{tag}  {MODELS[role]}  {effort}", flush=True)
-        argv = [
-            "hc",
-            "run",
-            "--no-parent",
-            "--timeout",
-            "86400",
-            "--cwd",
-            str(root or self.root),
-            "--name",
-            tag,
-            "--label",
-            "managed=hc-agents",
-            "--label",
-            "model=" + MODELS[role],
-            "--label",
-            "effort=" + effort,
-            "--",
-            sys.executable,
-            "-c",
-            RUNNER,
-            str(folder),
-            *command(role, effort, writing),
-        ]
-        with (folder / "log").open("wb") as log:
-            rc = sp.run(argv, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT).returncode
-        check(
-            rc == 0, f"{tag} exited {rc}. Check {folder}/log and hc ls before retrying."
+        answer = launch(
+            self.run,
+            root or self.root,
+            name,
+            MODELS[role],
+            effort,
+            prompt,
+            command(role, effort, writing),
         )
-        answer = parse((folder / "answer").read_text())
+        folder = self.run / name
         if name == "plan":
             return answer
         summary = answer.get("summary")
@@ -429,25 +476,26 @@ no ordering dependencies. Use few probes for small tasks. """
 def main(args, root):
     if args.status:
         sp.run(["hc", "ls", "--table"], check=True)
-        from collections import deque
-
-        data = json.loads(sp.check_output(["hc", "ls", "--json"]))
-        queue = deque([data])
-        while queue:
-            item = queue.popleft()
-            if isinstance(item, list):
-                queue.extend(item)
-            elif isinstance(item, dict):
-                labels = item.get("labels") or {}
-                if isinstance(labels, dict) and labels.get("managed") == "hc-agents":
-                    print(
-                        item.get("name"),
-                        labels.get("model"),
-                        labels.get("effort"),
-                        item.get("status"),
-                    )
-                else:
-                    queue.extend(item.values())
+        data = json.loads(
+            sp.check_output(["hc", "ls", "--json", "--label", "managed=hc-agents"])
+        )
+        for row in data if isinstance(data, list) else data["terminals"]:
+            # hc ls can omit labels even when filtering by them.
+            if not row.get("labels") and "/" not in row["address"]:
+                res = sp.run(
+                    ["hc", "get", row["address"], "--json"], capture_output=True
+                )
+                if res.returncode:
+                    continue
+                row = json.loads(res.stdout)
+            labels = row.get("labels") or {}
+            if labels.get("managed") == "hc-agents":
+                print(
+                    row.get("name"),
+                    labels.get("model"),
+                    labels.get("effort"),
+                    row.get("status") or row.get("state"),
+                )
         return
     lead, task = args.lead or (
         None,

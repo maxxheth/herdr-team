@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -39,14 +40,35 @@ mode.add_argument(
     "--review", action="store_true", help="independent reviews of current Git changes"
 )
 mode.add_argument(
+    "--herdr-council-of-experts",
+    dest="council",
+    nargs=2,
+    metavar=("MODE", "QUESTION"),
+    help="explicit advisory panel only. MODE is plan, review or assess",
+)
+parser.add_argument(
+    "--evidence",
+    action="append",
+    default=[],
+    metavar="FILE",
+    help="council only. Include a reviewed text file under the project root (repeatable)",
+)
+parser.add_argument(
+    "--max-member",
+    choices=("astra", "fable"),
+    help="one council opinion at Max with --max-case and personal sign-off. Neon caps at xhigh",
+)
+mode.add_argument(
     "--status", action="store_true", help="show live terminals and managed jobs"
 )
 parser.add_argument(
     "--max-case",
     choices=["severe-bugs", "undocumented-legacy", "exhausted"],
-    help="request one exceptional Max lead turn with interactive approval",
+    help="request one exceptional Max lead turn or council opinion with interactive approval",
 )
 args = parser.parse_args()
+if os.environ.get("HERDR_MANAGED_JOB") and not (args.status or args.read):
+    parser.error("A managed worker cannot launch another Herdr job")
 prompt = args.team if args.team is not None else args.send
 if prompt is not None and not prompt.strip():
     parser.error("Provide a nonempty prompt")
@@ -58,6 +80,15 @@ cwd = args.directory.resolve()
 if not cwd.is_dir():
     parser.error(f"No such directory {cwd}")
 
+if args.council:
+    import hc_council
+
+    if bool(args.max_member) != bool(args.max_case):
+        parser.error("Council Max requires both --max-member and --max-case")
+    hc_council.main(args, cwd)
+    raise SystemExit
+if args.evidence or args.max_member:
+    parser.error("--evidence and --max-member require --herdr-council-of-experts")
 if args.max_case and (not args.lead or args.lead[0] not in ("codex", "claude")):
     parser.error("--max-case requires --lead codex or --lead claude")
 if (

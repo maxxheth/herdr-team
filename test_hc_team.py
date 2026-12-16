@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -5,8 +6,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import hc_council as council
 import hc_team as team
 
+COUNCIL = "--herdr-council-of-experts"
 CLI = Path(__file__).resolve().with_name("hc-agents")
 FAKE = """#!/usr/bin/env python3
 import json,os,sys,subprocess
@@ -17,8 +20,24 @@ if Path(args[0]).name=="hc":
     assert args[1]=="run"
     assert not any("max" == a or '"max"' in a for a in cmd)
     sys.exit(subprocess.call(cmd,cwd=args[args.index("--cwd")+1]))
-prompt=sys.stdin.read() if args[-1]=="-" else args[-1]
-if "Assess the request" in prompt:
+assert os.getenv("HERDR_MANAGED_JOB") == "1"
+if "--input-format" in args:
+    msg=json.loads(sys.stdin.read())
+    assert msg["event"]=="user"
+    prompt=msg["message"]["content"]
+else:
+    prompt=sys.stdin.read() if args[-1]=="-" or Path(args[0]).name=="claude" else args[-1]
+if "Herdr Council of Experts member" in prompt:
+    model = args[args.index("--model")+1]
+    assert Path.cwd().name.startswith("empty-")
+    assert not Path("a").exists()
+    record = Path.home()/(model+".json")
+    with record.open("x") as sink:
+        json.dump([args,prompt],sink)
+    data = dict(verdict="concerns" if model.startswith("claude") else "support",summary=chr(27)+"[31m"+model)
+    if os.getenv("BAD")==model:
+        data=dict(verdict="done",summary="invalid")
+elif "Assess the request" in prompt:
     data=dict(scope="large", lead="codex", tasks=["change a","change b"],independent=True,probes=["inspect tests"])
 elif "Implement only" in prompt:
     name="a" if "Assignment change a" in prompt or os.getenv("COLLIDE") else "b"
@@ -28,6 +47,12 @@ else:
     data=dict(verdict="fail" if os.getenv("FAIL") else "pass",summary="review")
 if "-o" in args:
     Path(args[args.index("-o")+1]).write_text(json.dumps(data))
+elif "--input-format" in args:
+    if "AGY_RAW" in os.environ:
+        print(os.environ["AGY_RAW"])
+        sys.exit(int(os.getenv("AGY_EXIT","0")))
+    print(json.dumps(dict(event="init")))
+    print(json.dumps(dict(event="result",result=dict(status=os.getenv("AGY_STATUS","SUCCESS"),response=json.dumps(data)))))
 else:
     print(json.dumps(data))
 """
@@ -150,3 +175,176 @@ class Test(unittest.TestCase):
             rc, out = self.launch(*args)
             self.assertNotEqual(rc, 0)
             self.assertNotIn("Private job records", out)
+
+    def test_council_advisory(self):
+        for mode in ("plan", "review", "assess"):
+            with self.subTest(mode=mode):
+                rc, out = self.launch(
+                    COUNCIL, mode, "Check the design", "--evidence", "a"
+                )
+                self.assertEqual(rc, 0, out)
+                self.assertIn("Mixed opinions", out)
+                self.assertNotIn("\x1b", out)
+                self.assertNotIn("[31m", out)
+                self.assertEqual(out.count("  xhigh"), 3)
+                self.assertNotIn("implement-", out)
+                self.assertNotIn("repair-", out)
+                records = {}
+                for record in self.home.glob("*.json"):
+                    args, prompt = json.loads(record.read_text())
+                    self.assertNotIn("original", str(args))
+                    self.assertNotIn("Check the design", str(args))
+                    self.assertEqual(
+                        json.loads(prompt.splitlines()[-1]),
+                        {"question": "Check the design", "evidence": {"a": "original"}},
+                    )
+                    self.assertIn(council.TASKS[mode], prompt)
+                    records[record.stem] = args
+                    record.unlink()
+                self.assertEqual(len(records), 3)
+                codex = records["gpt-6.3-astra"]
+                self.assertIn('model_reasoning_effort="xhigh"', codex)
+                self.assertIn("read-only", codex)
+                self.assertIn("shell_tool", codex)
+                fable = records["claude-fable-5-2"]
+                self.assertEqual(fable[fable.index("--tools") + 1], "")
+                self.assertIn("--strict-mcp-config", fable)
+                self.assertIn("xhigh", fable)
+                neon = records["gemini-4-neon-xhigh"]
+                deny = json.loads(neon[neon.index("--settings") + 1])["permissions"][
+                    "deny"
+                ]
+                for permission in (
+                    "command(*)",
+                    "write_file(*)",
+                    "mcp(*)",
+                    "execute_url(*)",
+                ):
+                    self.assertIn(permission, deny)
+                self.assertEqual(team.git(self.root, "status", "--porcelain"), b"")
+
+    def test_council_transport_diagnostics(self):
+        for raw, code in (
+            ("login required", 7),
+            ("unexpected", 0),
+            ("[]", 0),
+            ('{"event":"result","result":{"status":"SUCCESS"}}', 0),
+        ):
+            with self.subTest(raw=raw):
+                rc, out = self.launch(
+                    COUNCIL, "review", "Evaluate", AGY_RAW=raw, AGY_EXIT=str(code)
+                )
+                self.assertNotEqual(rc, 0)
+                self.assertIn(f"exited {code or 1}", out)
+                self.assertIn("agy-error.log", out)
+                self.assertNotIn("login required", out)
+                self.assertTrue(
+                    any(
+                        log.read_text().strip() == raw
+                        for log in self.home.glob(
+                            "hc-council-*/council-neon/agy-error.log"
+                        )
+                    )
+                )
+                for record in self.home.glob("*.json"):
+                    record.unlink()
+
+    def test_council_fail_closed(self):
+        rc, out = self.launch(COUNCIL, "assess", "Review", AGY_STATUS="ERROR")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Council incomplete", out)
+        for record in self.home.glob("*.json"):
+            record.unlink()
+        rc, out = self.launch(COUNCIL, "assess", "Check risks", BAD="claude-fable-5-2")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Council incomplete", out)
+        self.assertFalse(list(self.home.glob("hc-council-*/report.txt")))
+
+    def test_council_explicit_only(self):
+        rc, out = self.launch(COUNCIL, "plan", "Test", HERDR_MANAGED_JOB="1")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("managed worker", out)
+        rc, out = self.launch("--auto", "Do not run herdr-council-of-experts")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(list(self.home.glob("hc-council-*")))
+        for args in [
+            (COUNCIL, "implement", "Test"),
+            (COUNCIL, "plan", " "),
+            (COUNCIL, "review", "Test", "--auto", "Test"),
+            ("--review", "--max-member", "fable", "--max-case", "exhausted"),
+            ("--herdr-council", "review", "Test"),
+            ("--auto", "Test", "--evidence", "a"),
+            (COUNCIL, "plan", "Test", "--max-member", "astra"),
+            (COUNCIL, "plan", "Test", "--max-case", "severe-bugs"),
+            (
+                COUNCIL,
+                "plan",
+                "Test",
+                "--max-member",
+                "neon",
+                "--max-case",
+                "severe-bugs",
+            ),
+        ]:
+            rc, out = self.launch(*args)
+            self.assertNotEqual(rc, 0, args)
+            self.assertNotIn("Private council records", out)
+
+    def test_council_evidence_limits(self):
+        (self.root / "outside").symlink_to(self.home / "hc")
+        (self.root / ".env").write_text("test")
+        (self.root / "large").write_bytes(b"x" * 110001)
+        for path in ("outside", "../hc", ".env", ".git/config", "large"):
+            rc, out = self.launch(COUNCIL, "assess", "Test", "--evidence", path)
+            self.assertNotEqual(rc, 0, path)
+            self.assertNotIn("Private council records", out)
+
+    def test_council_requires_personal_max(self):
+        for member in ("astra", "fable"):
+            rc, out = self.launch(
+                COUNCIL,
+                "plan",
+                "Test",
+                "--max-member",
+                member,
+                "--max-case",
+                "exhausted",
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertIn("interactive terminal", out)
+        with (
+            patch("sys.stdin.isatty", return_value=True),
+            patch("sys.stdout.isatty", return_value=True),
+            patch("builtins.input", return_value="no"),
+            patch("hc_council.launch") as launch,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                council.convene(self.root, "plan", "Test", [], "astra", "severe-bugs")
+            launch.assert_not_called()
+
+    def test_council_max_one_opinion_only(self):
+        # Stub both approval and dispatch. No provider or real approval is involved.
+        for member in ("astra", "fable"):
+            with (
+                tempfile.TemporaryDirectory() as scratch,
+                patch("hc_council.tempfile.mkdtemp", return_value=scratch),
+                patch("hc_council.approve") as approve,
+                patch(
+                    "hc_council.launch",
+                    return_value={"verdict": "support", "summary": "offline"},
+                ) as launch,
+            ):
+                council.convene(
+                    self.root, "review", "Test", [], member, "undocumented-legacy"
+                )
+                approve.assert_called_once()
+                self.assertEqual(approve.call_args.args[0], member)
+                self.assertTrue(approve.call_args.kwargs["council"])
+                efforts = {call.args[3]: call.args[4] for call in launch.call_args_list}
+                self.assertEqual(
+                    efforts,
+                    {
+                        model: "max" if role == member else "xhigh"
+                        for role, model in team.COUNCIL_MODELS.items()
+                    },
+                )
