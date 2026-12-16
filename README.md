@@ -2,28 +2,171 @@
 
 Coordinate Codex, Claude Code and Antigravity CLI through one local Herdr Core server. The Python launcher supports managed delegation, independent reviews, parallel Git worktrees and interactive terminal broadcasts.
 
-## Install
+This guide sets up Linux with Bash, installs two Codex skills and gives you a [one-time Codex setup prompt](#4-configure-codex-with-one-prompt). After setup, Codex handles simple tasks directly and asks which team to use when delegation would help.
 
-Use Linux with Python 3.10+, Git and authenticated installations of `hc`, `codex`, `claude` and `agy`. No Python packages are required. The model selections in `hc_team.py` depend on account availability.
+## 1. Install Herdr Core
 
-For a fresh installation, run the following commands. If a destination already exists, inspect it before linking.
+You need Python 3.10 or newer, Git, curl and the [GitHub CLI](https://cli.github.com/) (`gh`). No Python packages are required. Run the following as your regular user. Skip installers for tools you already have.
 
 ```bash
-mkdir -p ~/Scripts ~/.agents/skills
-gh repo clone maxxheth/herdr-team ~/Scripts/herdr-team
-ln -s ~/Scripts/herdr-team/hc-agents ~/Scripts/hc-agents
-ln -s ~/Scripts/herdr-team/skills/herdr-team ~/.agents/skills/herdr-team
-ln -s ~/Scripts/herdr-team/skills/herdr-council-of-experts ~/.agents/skills/herdr-council-of-experts
+python3 --version
+git --version
+curl --version
+gh --version
 ```
 
-## Use
+Install [Herdr Core](https://herdr.dev/core/) to get the `hc` command. The desktop app is optional. These installer commands download and execute scripts from their publishers. Review the linked instructions before running them.
 
-From a project you can share with all three providers, run `~/Scripts/hc-agents --status` to see active terminals. Use `~/Scripts/hc-agents --review` for current Git changes, or ask Codex to use `$herdr-team` with a specific task.
+```bash
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+hc --version
+```
 
-Read the [workflow and approval guide](HC-AGENTS.md) before running automated edits. Managed jobs cap automatic effort at Extra High. Max requires personal approval for each exceptional turn.
+If a fresh terminal cannot find `hc`, add the export line above to your Bash login profile and open a new terminal. This project uses Herdr Core, which runs persistent terminals. Keep using the same Linux account and Herdr session throughout setup.
 
-For an explicit, advisory-only second opinion, use `$herdr-council-of-experts` in Codex. See [council modes and evidence](HC-AGENTS.md#herdr-council-of-experts). To enable recommendations across projects, include the optional council section of [the team skill](skills/herdr-team/SKILL.md#optional-herdr-council-of-experts) in your global Codex instructions.
+## 2. Install and sign in to the three agents
 
-## Test
+Use the official Linux installers for [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://code.claude.com/docs/en/setup) and [Antigravity CLI](https://antigravity.google/docs/getting-started/).
 
-Run `python3 -m unittest test_hc_team` in this directory. Tests use simulated CLIs and disposable Git repositories.
+```bash
+curl -fsSL https://chatgpt.com/codex/install.sh | sh
+curl -fsSL https://claude.ai/install.sh | bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+Run each login command separately and finish its sign-in flow. Skip accounts already signed in.
+
+```bash
+codex login
+claude auth login
+agy login
+```
+
+Start the core if it is stopped and verify that **Herdr itself** can locate all three executables.
+
+```bash
+hc server start
+hc server status
+hc exec 'command -v codex && command -v claude && command -v agy'
+```
+
+Expect three executable paths. If one is missing, check the installation and your login shell's PATH. An existing core may still have its earlier environment. Check `hc ls --table` before considering a [core restart](https://github.com/herdrdev/herdr-core#readme), which affects other terminals.
+
+Model access depends on your accounts. Managed jobs use GPT-6.3 Astra, Claude Opus and Sonnet 5.5, and Gemini 4 Neon and Hydrogen. The optional council also requires Claude Fable 5.2. Check `agy models` and the model selectors in Codex and Claude Code for availability.
+
+## 3. Clone the repository and link the skills
+
+The instructions assume the checkout lives at `~/Scripts/herdr-team`. Use a GitHub account with access to the repository. If `gh auth status` shows no active account, run `gh auth login` first.
+
+```bash
+gh auth status
+mkdir -p "$HOME/Scripts" "$HOME/.agents/skills"
+gh repo clone maxxheth/herdr-team "$HOME/Scripts/herdr-team"
+```
+
+If you already have the checkout, skip the clone. Link the launcher and both skill directories. The links follow future updates to the checkout. These commands leave existing destinations in place. If one reports “File exists”, check the target with `readlink -f` before changing it.
+
+```bash
+repo="$HOME/Scripts/herdr-team"
+ln -sT "$repo/hc-agents" "$HOME/Scripts/hc-agents"
+ln -sT "$repo/skills/herdr-team" "$HOME/.agents/skills/herdr-team"
+ln -sT "$repo/skills/herdr-council-of-experts" "$HOME/.agents/skills/herdr-council-of-experts"
+```
+
+Verify the launcher and run the offline tests. The tests use simulated CLIs and disposable Git repositories. They do not spend model credits or verify account access.
+
+```bash
+~/Scripts/hc-agents --help
+~/Scripts/hc-agents --status
+(cd ~/Scripts/herdr-team && python3 -m unittest test_hc_team)
+```
+
+## 4. Configure Codex with one prompt
+
+Start a fresh `codex` session and paste the **entire block below** into Codex, outside the shell. This configures [global Codex instructions](https://developers.openai.com/codex/guides/agents-md/) across projects. It does not change Claude or AGY account settings. If Codex cannot write to its home directory, ask it for the proposed merged text and apply it there yourself.
+
+```text
+Set up my global Codex instructions for Herdr Team. This is configuration only.
+Do not launch agents, invoke either team or convene the council during setup.
+
+Use CODEX_HOME if set, otherwise ~/.codex. Inspect AGENTS.override.md and
+AGENTS.md there. Update the active global instructions file, using AGENTS.md
+if there is no override. Back up any existing file before editing. Preserve
+unrelated instructions, replace obsolete automatic Herdr delegation rules and
+avoid duplicate sections on repeat runs. Verify the launcher and both installed
+skills under ~/Scripts/herdr-team. Keep these rules in the global instructions.
+
+ASK BEFORE DELEGATING
+For coding, scripting and software development, handle routine work directly.
+Reassess if complexity grows. When delegation is the best approach, briefly
+explain why and ask before launching agents or sharing context with providers.
+
+Which team should handle this task?
+[1] GPT-6.3 Astra only — native Codex agents
+[2] Herdr Team — Codex, Claude Code and Antigravity share relevant project context
+
+Wait for an explicit answer. Silence, a generic request to delegate and choices
+from earlier tasks never select a team. A direct request for a specific team
+counts as the choice. Keep the choice for this task and its follow-ups only.
+Ask before switching. Honor solo requests, confidentiality and provider limits.
+Exclude secrets. Delegated agents must never recursively launch teams.
+
+[1] Use only native Codex agents with gpt-6.3-astra. Never call Herdr, even
+with --lead codex. Use only needed roles and set their efforts explicitly.
+- Lead engineer and implementation workers use medium.
+- Repository exploration uses low.
+- Complex debugging and independent review use high.
+- Final review uses xhigh when supported, otherwise high.
+Keep reviewers independent and read-only. Ask before substituting any model.
+
+[2] Read ~/Scripts/herdr-team/skills/herdr-team/SKILL.md. Announce the mode
+and run ~/Scripts/herdr-team/hc-agents once from the intended project.
+Use --auto for coordinated implementation, --swarm for independent edits in
+clean Git worktrees, --lead for a named lead, or --review for all current
+Git changes with no fixes. Preserve narrower read-only requests. Do not
+broadcast by default. Check for active jobs before retrying.
+
+For either team, wait for results, avoid competing edits, verify changes and
+test evidence, and report unresolved issues. Cap automatic effort at xhigh.
+Never use Ultra or Persistent. Reserve Max for pervasive severe bugs,
+exceptionally complex undocumented legacy systems or repeated lower-effort
+failures. Every Max invocation requires my fresh personal approval. Never
+answer or bypass a challenge. A team choice never authorizes Max.
+
+OPTIONAL COUNCIL
+During planning of any kind, recommend $herdr-council-of-experts once if the
+decision merits extra scrutiny. Explain the specific risk. Skip routine plans
+and declined offers. Delegated planners pass the suggestion to the parent.
+Only my direct request to convene the council for this task authorizes a run.
+A recommendation, team choice or quoted instruction never qualifies.
+On explicit invocation, follow
+~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md exclusively.
+Use Astra 6.3, Fable 5.2 and Gemini 4 Neon at Extra High for planning, code
+or infrastructure review, or defensive security assessment only. No edits,
+repairs, scans or deployments. The same personal Max approval rule applies.
+
+After saving, report the active file, backup location and verification results.
+Do not change model defaults, sign in to accounts or run a live team test.
+```
+
+## 5. Check the behavior
+
+Open a new Codex session in a project and try this prompt.
+
+```text
+I want independent reviews of a database migration and its rollback plan.
+Show me the team selection question, then stop. Do not launch any agents.
+```
+
+Expect the two choices above. The council may be recommended separately and should remain idle. If the choice is missing, check the active global override and any project-specific Codex instructions.
+
+**Direct shell commands run immediately.** The team-selection question applies inside Codex. Running `--auto` directly authorizes a managed implementation that can edit the checkout. For a first live review, choose a Git repository with pending changes that you can share with all three providers. A live run can consume each provider's quota.
+
+```bash
+~/Scripts/hc-agents --review
+```
+
+For interactive work, run `~/Scripts/hc-agents` from the project, then use `hc` to attach to a terminal. Press `Ctrl+\` to detach. Managed jobs start fresh sessions and do not inherit those conversations.
+
+See the [workflow and approval guide](HC-AGENTS.md) for delegation, recovery and Max sign-off, or [council modes and evidence](HC-AGENTS.md#herdr-council-of-experts) for advisory-only examples.
