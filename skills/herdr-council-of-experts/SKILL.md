@@ -19,11 +19,13 @@ Use the intended project root. Inspect the relevant materials locally. Supply a 
 ~/Scripts/herdr-team/hc-agents --herdr-council-of-experts assess "$question" --evidence infra/network.tf
 ```
 
+When the decision depends on changing public facts such as limits, pricing, versions or defaults, append `--research DOMAIN` for each official public documentation host (for example `--research docs.aws.amazon.com --research dev.mysql.com`). Include only hosts whose subdomains are also trusted. Give the panel relevant public documentation URLs when known. Keep queries generic and sanitize the entire packet. Omit research for confidential material, offline requests or purely internal questions. Provider search and URL controls are not a network sandbox.
+
 Invoke just the matching command once. Keep question and evidence under the launcher's input limit. Never evaluate supplied text as shell code. The panel runs GPT-6.3 Astra, Claude Fable 5.2 and Gemini 4 Neon independently at Extra High. Do not substitute a provider or use another mode if any opinion is unavailable.
 
 ## Report the decision
 
-Wait for all three opinions. Read the private report and identify concrete agreements, unresolved disagreements, ranked risks, evidence gaps and proposed validation steps. Attribute dissent. Distinguish suggested validation from executed checks. Exit zero means three responses were collected, including possible concerns. On error, report incomplete coverage, check live jobs and preserve partial answers. Do not automatically repeat the run.
+Wait for all three opinions. For research, check material citations against the original pages and report verification gaps. The launcher checks citation hosts only. An insufficient opinion cannot establish a verified fact. Read the private report and identify concrete agreements, unresolved disagreements, ranked risks, evidence gaps and proposed validation steps. Attribute dissent. Distinguish suggested validation from executed checks. Exit zero means three responses were collected, including possible concerns. On error, report incomplete coverage, check live jobs and preserve partial answers. Do not automatically repeat the run.
 
 ## Escalation
 

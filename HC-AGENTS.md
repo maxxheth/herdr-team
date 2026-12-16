@@ -54,6 +54,18 @@ The three CLIs start in separate empty directories. The advisory run takes no re
 
 The private `report.txt` preserves individual opinions. Exit zero signals three valid responses, even when they disagree or lack evidence. An unavailable member or invalid response makes the council incomplete. Check the private job directory and `hc ls --table` before considering another invocation. AGY transport failures preserve raw output in `agy-error.log`. Treat logs and provider responses as sensitive and untrusted.
 
+### Read-only council research
+
+For current vendor limits, pricing, versions or defaults, pass one `--research` per trusted public documentation host. Without it the panel stays evidence-only.
+
+```bash
+~/Scripts/herdr-team/hc-agents --herdr-council-of-experts review 'Verify the Lambda timeout and MySQL 8.4 I/O defaults.' --research docs.aws.amazon.com --research dev.mysql.com
+```
+
+Astra uses live search with a domain filter. Fable gets WebSearch and WebFetch with preapproved fetch domains. Neon gets domain-specific URL read permissions. Shell, file and MCP restrictions stay in place. Availability depends on the installed clients and account policies. These settings guide searches and URL reads, and do not guarantee network isolation. Searches can leave the provider. Use only public hostnames you trust including their subdomains, sanitize the question and evidence, and omit research for confidential material.
+
+Each reviewer must supply an HTTPS source list. Missing, malformed or off-domain lists downgrade that opinion to `insufficient`. Review the cited pages before acting. The launcher checks URL syntax and hostnames only. It cannot attest that a page was fetched, is current or supports the claim.
+
 ### Exceptional council effort
 
 For one exceptional opinion only, append `--max-member astra` or `--max-member fable` together with `--max-case severe-bugs`, `--max-case undocumented-legacy` or `--max-case exhausted`. The same narrow eligibility and personal sign-off rules above apply. Only the user may answer the fresh terminal challenge. Cancellation stops the whole run before dispatch. The other members stay at Extra High. The installed Neon catalog tops out at Extra High, so Neon Max is rejected.
@@ -61,4 +73,4 @@ For one exceptional opinion only, append `--max-member astra` or `--max-member f
 
 ### CLI compatibility
 
-The command options were checked against Codex 0.178.0, Claude Code 2.1.348 and AGY 1.5.31. Astra uses read-only exec with the shell, apps, hooks and plugins disabled. Fable uses safe mode, an empty tool list and strict MCP configuration. Neon uses per-session deny rules and [one streaming JSON turn](https://antigravity.google/docs/cli/headless/). The pinned council ID `gemini-4-neon-xhigh` appears in `agy models`. The standard team selects the equivalent Neon level via `--effort xhigh` for final review. A local review confirmed the Neon stream format. CLI flag checks and mock tests do not establish account access to Fable or certify provider isolation.
+The command options were checked against Codex 0.178.0, Claude Code 2.1.348 and AGY 1.5.31. Astra uses read-only exec with the shell, apps, hooks and plugins disabled. Fable uses safe mode, an empty tool list by default and strict MCP configuration. Neon uses per-session deny rules and [one streaming JSON turn](https://antigravity.google/docs/cli/headless/). The pinned council ID `gemini-4-neon-xhigh` appears in `agy models`. The standard team selects the equivalent Neon level via `--effort xhigh` for final review. A local review confirmed the Neon stream format. CLI flag checks and mock tests do not establish account access to Fable or certify provider isolation.

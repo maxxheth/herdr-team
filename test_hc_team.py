@@ -35,6 +35,8 @@ if "Herdr Council of Experts member" in prompt:
     with record.open("x") as sink:
         json.dump([args,prompt],sink)
     data = dict(verdict="concerns" if model.startswith("claude") else "support",summary=chr(27)+"[31m"+model)
+    if os.getenv("SOURCE"):
+        data["sources"]=[os.getenv("SOURCE")]
     if os.getenv("BAD")==model:
         data=dict(verdict="done",summary="invalid")
 elif "Assess the request" in prompt:
@@ -204,6 +206,7 @@ class Test(unittest.TestCase):
                 self.assertEqual(len(records), 3)
                 codex = records["gpt-6.3-astra"]
                 self.assertIn('model_reasoning_effort="xhigh"', codex)
+                self.assertIn('web_search="disabled"', codex)
                 self.assertIn("read-only", codex)
                 self.assertIn("shell_tool", codex)
                 fable = records["claude-fable-5-2"]
@@ -215,6 +218,7 @@ class Test(unittest.TestCase):
                     "deny"
                 ]
                 for permission in (
+                    "read_url(*)",
                     "command(*)",
                     "write_file(*)",
                     "mcp(*)",
@@ -222,6 +226,90 @@ class Test(unittest.TestCase):
                 ):
                     self.assertIn(permission, deny)
                 self.assertEqual(team.git(self.root, "status", "--porcelain"), b"")
+
+    def test_council_research(self):
+        domains = ["docs.aws.amazon.com", "dev.mysql.com"]
+        rc, out = self.launch(
+            COUNCIL,
+            "review",
+            "Check limits",
+            "--research",
+            domains[0],
+            "--research",
+            domains[1],
+            SOURCE="https://docs.aws.amazon.com/lambda/",
+        )
+        self.assertEqual(rc, 0, out)
+        self.assertIn("https://docs.aws.amazon.com/lambda/", out)
+        for model in team.COUNCIL_MODELS.values():
+            args, prompt = json.loads((self.home / (model + ".json")).read_text())
+            self.assertIn("untrusted", prompt)
+            self.assertNotIn("Do not use tools, browse", prompt)
+            if model.startswith("gpt"):
+                self.assertIn('web_search="live"', args)
+                self.assertIn(
+                    "tools.web_search.allowed_domains=" + json.dumps(domains), args
+                )
+                self.assertIn("shell_tool", args)
+                self.assertIn("read-only", args)
+            elif model.startswith("claude"):
+                self.assertEqual(args[args.index("--tools") + 1], "WebSearch,WebFetch")
+                self.assertIn("--safe-mode", args)
+                self.assertIn("--strict-mcp-config", args)
+                self.assertIn("WebFetch(domain:dev.mysql.com)", args)
+                self.assertNotIn("WebFetch", args)
+            else:
+                perms = json.loads(args[args.index("--settings") + 1])["permissions"]
+                self.assertEqual(perms["allow"], [f"read_url({d})" for d in domains])
+                for action in (
+                    "command",
+                    "unsandboxed",
+                    "read_file",
+                    "write_file",
+                    "execute_url",
+                    "mcp",
+                ):
+                    self.assertIn(action + "(*)", perms["deny"])
+                self.assertNotIn("read_url(*)", perms["deny"])
+
+    def test_research_needs_citations(self):
+        for source in (
+            "",
+            "https://docs.aws.amazon.com.example.org/",
+            "https://docs.aws.amazon.com@evil.org/",
+            "http://docs.aws.amazon.com/",
+        ):
+            rc, out = self.launch(
+                COUNCIL,
+                "review",
+                "Limits",
+                "--research",
+                "docs.aws.amazon.com",
+                SOURCE=source,
+            )
+            self.assertEqual(rc, 0, out)
+            self.assertIn("Unanimous — insufficient", out)
+            for record in self.home.glob("*.json"):
+                record.unlink()
+
+    def test_research_scope(self):
+        for domain in (
+            "*",
+            "localhost",
+            "127.0.0.1",
+            "foo.internal",
+            "a.local",
+            "https://dev.mysql.com",
+            "dev.mysql.com/path",
+            "dev.mysql.com)",
+            "",
+        ):
+            rc, out = self.launch(COUNCIL, "plan", "test", "--research", domain)
+            self.assertNotEqual(rc, 0, out)
+            self.assertNotIn("Private council records", out)
+        rc, out = self.launch("--auto", "test", "--research", "dev.mysql.com")
+        self.assertNotEqual(rc, 0, out)
+        self.assertFalse(list(self.home.glob("*.json")))
 
     def test_council_transport_diagnostics(self):
         for raw, code in (

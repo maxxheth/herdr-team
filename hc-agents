@@ -47,6 +47,13 @@ mode.add_argument(
     help="explicit advisory panel only. MODE is plan, review or assess",
 )
 parser.add_argument(
+    "--research",
+    action="append",
+    default=[],
+    metavar="DOMAIN",
+    help="council only. Research public documentation on this domain (repeatable)",
+)
+parser.add_argument(
     "--evidence",
     action="append",
     default=[],
@@ -87,8 +94,10 @@ if args.council:
         parser.error("Council Max requires both --max-member and --max-case")
     hc_council.main(args, cwd)
     raise SystemExit
-if args.evidence or args.max_member:
-    parser.error("--evidence and --max-member require --herdr-council-of-experts")
+if args.evidence or args.max_member or args.research:
+    parser.error(
+        "--research, --evidence and --max-member require --herdr-council-of-experts"
+    )
 if args.max_case and (not args.lead or args.lead[0] not in ("codex", "claude")):
     parser.error("--max-case requires --lead codex or --lead claude")
 if (
