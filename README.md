@@ -1,5 +1,7 @@
 # Herdr Team
 
+For independent plans across repositories, see [HERDR Parallel](PARALLEL.md). The standalone `hc-parallel` command includes a dry run, a transactional SQLite registry, recovery and per-session reports. See [plan formats](INTAKE.md) and [provider boundaries](PROVIDERS.md).
+
 Coordinate Codex, Claude Code and Antigravity CLI through one local Herdr Core server. The Python launcher supports managed delegation, independent reviews, parallel Git worktrees and interactive terminal broadcasts.
 
 This guide sets up Linux with Bash, installs two Codex skills and gives you a [choice of setup prompts](#4-configure-your-preferred-assistant). After setup, your preferred assistant handles simple tasks directly and asks which team to use when delegation would help.

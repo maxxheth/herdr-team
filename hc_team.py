@@ -473,6 +473,13 @@ no ordering dependencies. Use few probes for small tasks. """
         check(not defects, "Review findings remain unresolved.")
 
 
+def repository_lock(common):
+    key = hashlib.sha256(os.fsencode(Path(common).resolve())).hexdigest()
+    locks = Path.home() / ".local/state/hc-agents"
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return locks / key
+
+
 def main(args, root):
     if args.status:
         sp.run(["hc", "ls", "--table"], check=True)
@@ -512,13 +519,43 @@ def main(args, root):
                 "Max requires an interactive terminal",
             )
         repo = sp.run(
-            ["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True
+            [
+                "git",
+                "-C",
+                root,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            capture_output=True,
         )
-        key = hashlib.sha256(repo.stdout.strip() or os.fsencode(root)).hexdigest()
-        locks = Path.home() / ".local/state/hc-agents"
-        locks.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with (locks / key).open("a") as lock:
+        common = (
+            Path(os.fsdecode(repo.stdout.strip())).resolve()
+            if not repo.returncode
+            else root
+        )
+        path = repository_lock(common)
+        with path.open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            registry = path.parent / "parallel/registry.db"
+            if registry.exists():
+                import sqlite3
+
+                try:
+                    db = sqlite3.connect(registry.as_uri() + "?mode=ro", uri=True)
+                    try:
+                        held = db.execute(
+                            "SELECT s FROM reservations WHERE resource=?",
+                            ("repo:" + str(common),),
+                        ).fetchone()
+                        check(
+                            not held,
+                            "Repository reserved by Parallel. Check hc-parallel --status.",
+                        )
+                    finally:
+                        db.close()
+                except sqlite3.Error as exc:
+                    raise RuntimeError("Cannot verify Parallel ownership") from exc
             Team(root, task, args.max_case).execute(args)
     except (OSError, RuntimeError, ValueError, EOFError, sp.CalledProcessError) as exc:
         raise SystemExit(f"Stopped. {exc}") from exc

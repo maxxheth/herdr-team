@@ -1,0 +1,6 @@
+interface:
+  display_name: "HERDR Parallel"
+  short_description: "Schedule and verify independent approved plans"
+  default_prompt: "Use $herdr-parallel to execute all approved implementation plans within configured provider and resource limits."
+policy:
+  allow_implicit_invocation: false
