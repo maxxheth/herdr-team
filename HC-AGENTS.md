@@ -14,7 +14,7 @@ From a trusted project directory, use the same shell environment and Herdr sessi
 
 Managed jobs use fresh CLI processes on the same local hc server. They don't read your interactive conversations. Each provider receives project context and may receive the others' reports. Check that the project can be shared with all three providers. Start with `--review` on a Git project with changes. Read-only roles use Codex read-only, Claude restricted tools and plan mode, and AGY plan mode. Model instructions and plan modes are not operating system isolation.
 
-Neon Medium plans up to eight tasks and selects a lead unless specified. Up to eight parallel investigations run according to scope. Astra, Opus and Hydrogen execute at Medium. Hydrogen Extra High checks each successful task, with one High repair attempt. Independent Astra and Opus reviews run at High or Extra High. Neon Extra High reviews the combined result. A failed integrated review allows one correction cycle and fresh reviews. Standalone review never requests corrections. Inspect the test evidence before shipping.
+Neon Medium plans up to eight tasks and selects a lead unless specified. Up to eight parallel investigations run according to scope. Astra, Opus and Helium execute at Medium. Helium Extra High checks each successful task, with one High repair attempt. Independent Astra and Opus reviews run at High or Extra High. Neon Extra High reviews the combined result. A failed integrated review allows one correction cycle and fresh reviews. Standalone review never requests corrections. Inspect the test evidence before shipping.
 
 The normal writer works in your current checkout. Swarm uses detached Git worktrees for independent tasks in a clean repository. Workers must mark new source files with `git add -N`. Conflicts, untracked files and changed base state stop integration. Successful patches are applied without committing. Changed worktrees are retained under the printed temporary directory. Inspect with `git worktree list` and save anything needed before temporary storage expires. Failures can leave edits in place. There is no automatic rollback.
 
@@ -32,7 +32,7 @@ Choose codex or claude and one of severe-bugs, undocumented-legacy or exhausted.
 
 ## Interactive terminals
 
-Without options the launcher starts or reuses interactive sessions. New Codex and Claude sessions use Astra Medium and Opus Medium. New AGY sessions request Orchestrator (Neon). In AGY use `/model` to confirm Neon Medium and Tab to choose Hydrogen Medium on eligible accounts. Native Orchestrator ignores standalone effort flags. Existing sessions retain their settings.
+Without options the launcher starts or reuses interactive sessions. New Codex and Claude sessions use Astra Medium and Opus Medium. New AGY sessions request Orchestrator (Neon). In AGY use `/model` to confirm Neon Medium and Tab to choose Helium Medium on eligible accounts. Native Orchestrator ignores standalone effort flags. Existing sessions retain their settings.
 
 `--send`, `--team` and `--read` use existing interactive terminals. These shortcuts do not run managed review or enforce provider effort settings. Keep the interactive agents idle during managed edits. Use `--status` for managed terminal names, requested models and effort. Use `hc attach NAME` to inspect an active job.
 

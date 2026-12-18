@@ -44,8 +44,8 @@ Managed jobs use fresh CLI processes on the same local hc instance and have no i
 
 ## Managed stages
 
-- Gemini 4 Neon Medium selects scope, up to eight tasks and a lead unless specified. Bounded investigations use Hydrogen, Sonnet or Astra according to scope. Each worker receives the original request plus its own assignment.
-- GPT-6.3 Astra, Opus 5.5 or Gemini 4 Hydrogen for an AGY lead implements at Medium by default. Hydrogen Extra High reviews each completed task. A failed check permits one High repair and a recheck. Persistent findings stop the run.
+- Gemini 4 Neon Medium selects scope, up to eight tasks and a lead unless specified. Bounded investigations use Helium, Sonnet or Astra according to scope. Each worker receives the original request plus its own assignment.
+- GPT-6.3 Astra, Opus 5.5 or Gemini Helium for an AGY lead implements at Medium by default. Helium Extra High reviews each completed task. A failed check permits one High repair and a recheck. Persistent findings stop the run.
 - Astra and Opus independently review the integrated work in parallel at High or Extra High. Neon Extra High considers their findings in the final review. Managed implementation allows one integrated correction cycle with fresh reviews. Standalone review never initiates repairs.
 
 ## Max requires personal approval every time

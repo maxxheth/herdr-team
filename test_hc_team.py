@@ -126,7 +126,7 @@ class Test(unittest.TestCase):
                     "--disable-slash-commands",
                 ):
                     self.assertIn(flag, args)
-            for role in ("agy", "hydrogen"):
+            for role in ("agy", "helium"):
                 args = team.command(role, "xhigh", writing)
                 self.assertNotIn("-p", args)
                 self.assertEqual(args[args.index("--input-format") + 1], "stream-json")
@@ -147,7 +147,7 @@ class Test(unittest.TestCase):
         for path in ("a", "b"):
             self.assertEqual((self.root / path).read_text(), "changed")
         self.assertIn("final-1  gemini-4-neon  xhigh", out)
-        self.assertIn("check-2-1  gemini-4-hydrogen  xhigh", out)
+        self.assertIn("check-2-1  gemini-helium  xhigh", out)
         rc, out = self.launch("--review")
         self.assertEqual(rc, 0, out)
         self.assertNotIn("implement-", out)
@@ -202,7 +202,7 @@ class Test(unittest.TestCase):
         rc, out = self.launch("--lead", "agy", "test")
         self.assertEqual(rc, 0, out)
         self.assertIn("plan  gemini-4-neon  medium", out)
-        self.assertIn("implement-1  gemini-4-hydrogen  medium", out)
+        self.assertIn("implement-1  gemini-helium  medium", out)
 
     def test_invalid_requests(self):
         for args in [

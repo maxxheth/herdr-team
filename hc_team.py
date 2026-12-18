@@ -19,7 +19,7 @@ MODELS = {
     "claude": "claude-opus-5-5",
     "sonnet": "claude-sonnet-5-5",
     "agy": "gemini-4-neon",
-    "hydrogen": "gemini-4-hydrogen",
+    "helium": "gemini-helium",
 }
 COUNCIL_MODELS = {
     "astra": MODELS["codex"],
@@ -304,11 +304,11 @@ no ordering dependencies. Use few probes for small tasks. """
         )
         level = SCOPES.index(plan["scope"])
         print(f"Scope {SCOPES[level]} | lead {lead} | {len(tasks)} tasks")
-        roles = ["hydrogen", "sonnet", "codex"] * 8
+        roles = ["helium", "sonnet", "codex"] * 8
         used = dict.fromkeys(LEADS, 0)
         assignments = []
         for role in roles:
-            family = {"hydrogen": "agy", "sonnet": "claude"}.get(role, role)
+            family = {"helium": "agy", "sonnet": "claude"}.get(role, role)
             if used[family] < LIMITS[family][level] and len(assignments) < min(
                 8, len(probes)
             ):
@@ -330,7 +330,7 @@ no ordering dependencies. Use few probes for small tasks. """
 
     def implement(self, item):
         i, task, root, lead, context = item
-        role = "hydrogen" if lead == "agy" else lead
+        role = "helium" if lead == "agy" else lead
         effort = "max" if i == 1 and self.case else "medium"
         work = WRITE + "\nAssignment " + task + "\nEvidence " + json.dumps(context)
         if root != self.root:
@@ -341,7 +341,7 @@ no ordering dependencies. Use few probes for small tasks. """
         for attempt in (1, 2):
             verdict, notes = self.job(
                 f"check-{i}-{attempt}",
-                "hydrogen",
+                "helium",
                 "xhigh",
                 REVIEW + "\nOnly assess assignment " + task + "\nReport " + report,
                 root=root,

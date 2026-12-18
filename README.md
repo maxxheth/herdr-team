@@ -57,7 +57,7 @@ hc exec 'command -v codex && command -v claude && command -v agy'
 
 Expect three executable paths. If one is missing, check the installation and your login shell's PATH. An existing core may still have its earlier environment. Check `hc ls --table` before considering a [core restart](https://github.com/herdrdev/herdr-core#readme), which affects other terminals.
 
-Model access depends on your accounts. Managed jobs use GPT-6.3 Astra, Claude Opus and Sonnet 5.5, and Gemini 4 Neon and Hydrogen. The optional council also requires Claude Fable 5.2. Check `agy models` and the model selectors in Codex and Claude Code for availability.
+Model access depends on your accounts. Managed jobs use GPT-6.3 Astra, Claude Opus and Sonnet 5.5, Gemini 4 Neon, and Gemini Helium. The optional council also requires Claude Fable 5.2. Check `agy models` and the model selectors in Codex and Claude Code for availability.
 
 ## 3. Clone the repository and link the skills
 
@@ -254,7 +254,7 @@ and provider restrictions. Exclude secrets. If already delegated, or if
 HERDR_MANAGED_JOB=1, do only the assigned work without prompting or delegating.
 
 [1] Use native Antigravity delegation with Gemini models only. Prefer Neon
-Medium for planning and Hydrogen Medium for bounded work when available.
+Medium for planning and Helium Medium for bounded work when available.
 Keep reviewers read-only. Do not invoke Herdr, even with --lead agy. If the
 required native capabilities are unavailable, ask before switching.
 
