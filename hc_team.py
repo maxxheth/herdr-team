@@ -1,6 +1,7 @@
 """Bounded Herdr jobs. No provider configuration is changed."""
 
 import concurrent.futures as futures
+import errno
 import fcntl
 import hashlib
 import json
@@ -10,6 +11,8 @@ import secrets
 import subprocess as sp
 import sys
 import tempfile
+
+from hc_preflight import check_ready, state_blocked
 
 MODELS = {
     "codex": "gpt-6.3-astra",
@@ -66,12 +69,11 @@ elif args[0]=='agy' and '--input-format' in args:
         (d/'agy-error.log').write_bytes(result.stdout)
         print("AGY response failed, see agy-error.log", file=sys.stderr)
         sys.exit(result.returncode or 1)
-else:
+elif args[0]=='claude':
     with (d/'answer').open('wb') as out:
-        if args[0]=='claude':
-            result=subprocess.run(args,input=prompt.encode(),stdout=out)
-        else:
-            result=subprocess.run(args+[prompt],stdin=subprocess.DEVNULL,stdout=out)
+        result=subprocess.run(args,input=prompt.encode(),stdout=out)
+else:
+    sys.exit("Unsupported managed provider command")
 sys.exit(result.returncode)
 """
 
@@ -123,6 +125,13 @@ def command(role, effort, writing):
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
+            "--ignore-user-config",
+            "--disable",
+            "hooks",
+            "--disable",
+            "apps",
+            "--disable",
+            "plugins",
             "--disable",
             "multi_agent",
             "--disable",
@@ -140,7 +149,9 @@ def command(role, effort, writing):
             "claude",
             "--print",
             "--no-session-persistence",
+            "--safe-mode",
             "--strict-mcp-config",
+            "--disable-slash-commands",
             "--model",
             model,
             "--effort",
@@ -152,6 +163,9 @@ def command(role, effort, writing):
             "--permission-mode",
             "default" if writing else "plan",
         ]
+    deny = ["mcp(*)"]
+    if not writing:
+        deny.extend(["write_file(*)", "unsandboxed(*)"])
     return [
         "agy",
         "--model",
@@ -159,10 +173,13 @@ def command(role, effort, writing):
         "--effort",
         effort,
         "--disable-slash-commands",
+        "--settings",
+        json.dumps({"permissions": {"deny": deny}}),
+        "--input-format",
+        "stream-json",
         "--output-format",
-        "text",
+        "stream-json",
         *([] if writing else ["--mode", "plan"]),
-        "-p",
     ]
 
 
@@ -200,6 +217,7 @@ def launch(run, root, name, model, effort, prompt, cmd):
         "effort=" + effort,
         "--",
         sys.executable,
+        "-I",
         "-c",
         RUNNER,
         str(folder),
@@ -518,6 +536,7 @@ def main(args, root):
                 sys.stdin.isatty() and sys.stdout.isatty(),
                 "Max requires an interactive terminal",
             )
+        check_ready("team")
         repo = sp.run(
             [
                 "git",
@@ -534,8 +553,14 @@ def main(args, root):
             if not repo.returncode
             else root
         )
-        path = repository_lock(common)
-        with path.open("a") as lock:
+        try:
+            path = repository_lock(common)
+            lockfile = path.open("a")
+        except OSError as exc:
+            if exc.errno not in (errno.EPERM, errno.EACCES, errno.EROFS):
+                raise
+            state_blocked("team")
+        with lockfile as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             registry = path.parent / "parallel/registry.db"
             if registry.exists():

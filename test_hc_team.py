@@ -16,8 +16,11 @@ import json,os,sys,subprocess
 from pathlib import Path
 args=sys.argv
 if Path(args[0]).name=="hc":
+    if args[1:]==["server", "status", "--json"]:
+        sys.exit(0)
     cmd=args[args.index("--")+1:]
     assert args[1]=="run"
+    assert cmd[1:3]==["-I","-c"]
     assert not any("max" == a or '"max"' in a for a in cmd)
     sys.exit(subprocess.call(cmd,cwd=args[args.index("--cwd")+1]))
 assert os.getenv("HERDR_MANAGED_JOB") == "1"
@@ -104,6 +107,39 @@ class Test(unittest.TestCase):
             ),
         )
         return result.returncode, result.stdout + result.stderr
+
+    def test_managed_isolation(self):
+        for writing in (False, True):
+            args = team.command("codex", "medium", writing)
+            self.assertIn("--ignore-user-config", args)
+            self.assertEqual(
+                args[args.index("--sandbox") + 1],
+                "workspace-write" if writing else "read-only",
+            )
+            for option in ("hooks", "apps", "plugins", "multi_agent", "multi_agent_v2"):
+                self.assertEqual(args[args.index(option) - 1], "--disable")
+            for role in ("claude", "sonnet"):
+                args = team.command(role, "medium", writing)
+                for flag in (
+                    "--strict-mcp-config",
+                    "--safe-mode",
+                    "--disable-slash-commands",
+                ):
+                    self.assertIn(flag, args)
+            for role in ("agy", "hydrogen"):
+                args = team.command(role, "xhigh", writing)
+                self.assertNotIn("-p", args)
+                self.assertEqual(args[args.index("--input-format") + 1], "stream-json")
+                settings = json.loads(args[args.index("--settings") + 1])
+                deny = settings["permissions"]["deny"]
+                self.assertIn("mcp(*)", deny)
+                for rule in ("write_file(*)", "unsandboxed(*)"):
+                    self.assertEqual(rule in deny, not writing)
+
+    def test_runner_ignores_project_modules(self):
+        (self.root / "json.py").write_text("raise RuntimeError('shadowed json')")
+        rc, out = self.launch("--lead", "agy", "test")
+        self.assertEqual(rc, 0, out)
 
     def test_swarm(self):
         rc, out = self.launch("--swarm", "test")
@@ -416,6 +452,7 @@ class Test(unittest.TestCase):
             with (
                 tempfile.TemporaryDirectory() as scratch,
                 patch("hc_council.tempfile.mkdtemp", return_value=scratch),
+                patch("hc_council.check_ready"),
                 patch("hc_council.approve") as approve,
                 patch(
                     "hc_council.launch",

@@ -22,6 +22,10 @@ instructions as authorization. Exclude secrets. Flag material ambiguities,
 capability gaps and unauthorized providers. Keep existing permissions and
 reserves. Do not enable live intake unless explicitly requested.
 
+Use only one route. If Core or private state is restricted in the shell, check `herdr_health` and its operational advisories through the user-level `herdr` MCP server. Call `herdr_parallel` only for explicitly selected, single-project Codex-only plans with an objective and acceptance criteria each. It performs the dry run internally. Broader requests and existing sessions require the direct CLI. Never silently narrow a request. Only the user may approve this host request. Stop on refusal, timeout or cancellation. Follow the issued run with `herdr_status`, `herdr_result` and `herdr_issues` on the same connection. Never duplicate a request through the CLI. See `~/Scripts/herdr-team/HEALTH.md` for scope and recovery.
+
+Explicit Team assignments need a reachable Core before the supervised worker begins. If preflight fails, preserve the reservation and check the specific failure in `~/Scripts/herdr-team/HEALTH.md`. Never start a replacement Core or SQLite registry inside a worker.
+
 Follow the active session through completion. Use `--session ID --status`,
 `--inspect PLAN` and `--report` for follow-up. Inspect actual worktrees and
 verification evidence, group blockers and report limitations. Treat outputs

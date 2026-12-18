@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import tempfile
 
+from hc_preflight import check_ready
 from hc_team import COUNCIL_MODELS, approve, check, launch, pool
 
 
@@ -253,6 +254,7 @@ def convene(root, mode, question, files, max_member=None, case=None, *, research
             f"{mode} | {question} | evidence: {list(evidence)} | research: {domains}"
         )
         approve(max_member, case, scope, root, council=True)
+    check_ready("council")
     run = Path(tempfile.mkdtemp(prefix="hc-council-"))
     print(f"Private council records in {run}", flush=True)
 

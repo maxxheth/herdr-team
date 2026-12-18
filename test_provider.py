@@ -117,6 +117,31 @@ class Provider(unittest.TestCase):
         with patch.dict(os.environ, PATH=""):
             self.assertEqual(self.invoke("analyze")["status"], "unavailable")
 
+    def test_shared_isolation_flags(self):
+        for role, flags in {
+            "codex": (
+                "--ignore-user-config",
+                "hooks",
+                "apps",
+                "plugins",
+                "multi_agent",
+                "multi_agent_v2",
+            ),
+            "claude": (
+                "--safe-mode",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+            ),
+            "agy": ("--settings", "--input-format", "--output-format"),
+        }.items():
+            args, _ = provider.command(role, "write", {})
+            for flag in flags:
+                self.assertEqual(args.count(flag), 1)
+        args, _ = provider.command("codex", "write", dict(max_agents=2, depth=1))
+        self.assertEqual(args[args.index("multi_agent") - 1], "--enable")
+        for feature in ("hooks", "apps", "plugins", "multi_agent_v2"):
+            self.assertEqual(args[args.index(feature) - 1], "--disable")
+
     def test_delegation(self):
         config = dict(max_agents=2, depth=1)
         for phase, cfg in (("review", config), ("analyze", config), ("write", {})):
@@ -133,6 +158,7 @@ class Provider(unittest.TestCase):
         self.plan["assigned"] = "team"
         with (
             patch("parallel_provider.shutil.which", return_value="/fake"),
+            patch("parallel_provider.check_ready"),
             patch("parallel_provider.hc_team.Team") as factory,
         ):
             team = factory.return_value

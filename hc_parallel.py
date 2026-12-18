@@ -1,6 +1,7 @@
 """Execute independent, approved plans with a local transactional registry."""
 
 import argparse
+import errno
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import sys
 import time
 import uuid
 
+from hc_preflight import state_blocked
 from parallel_intake import discover, classify
 from parallel_engine import (
     DEFAULT,
@@ -232,8 +234,17 @@ def main():
         c = config(HOME, args)
         preview(discover(args.paths, HOME / c["inbox"], Path.cwd()), c)
         return 0
-    setup()
-    db = connect(HOME)
+    try:
+        setup()
+        db = connect(HOME)
+    except OSError as exc:
+        if exc.errno not in (errno.EACCES, errno.EROFS, errno.EPERM):
+            raise
+        state_blocked("parallel")
+    except sqlite3.OperationalError:
+        if os.access(HOME, os.W_OK | os.X_OK):
+            raise
+        state_blocked("parallel")
     if args.sessions:
         for (body,) in db.execute("SELECT body FROM sessions ORDER BY rowid DESC"):
             prior = json.loads(body)

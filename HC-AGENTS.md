@@ -1,6 +1,6 @@
 # Herdr team
 
-From a trusted project directory, use the same shell environment and Herdr session you normally use. Keep `hc-agents`, `hc_team.py` and `hc_council.py` together.
+From a trusted project directory, use the same shell environment and Herdr session you normally use. Keep `hc-agents`, `hc_team.py`, `hc_council.py`, `hc_health.py`, `hc_preflight.py` and `hc_issues.py` together. See [connectivity and incident recovery](HEALTH.md).
 
 ```bash
 ~/Scripts/herdr-team/hc-agents --status

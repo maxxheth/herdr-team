@@ -6,6 +6,8 @@ Coordinate Codex, Claude Code and Antigravity CLI through one local Herdr Core s
 
 This guide sets up Linux with Bash, installs two Codex skills and gives you a [choice of setup prompts](#4-configure-your-preferred-assistant). After setup, your preferred assistant handles simple tasks directly and asks which team to use when delegation would help.
 
+For blocked startup locks or unavailable job listings, see [Core health checks and private incident recovery](HEALTH.md).
+
 ## 1. Install Herdr Core
 
 You need Python 3.10 or newer, Git, curl and the [GitHub CLI](https://cli.github.com/) (`gh`). No Python packages are required. Run the following as your regular user. Skip installers for tools you already have.
