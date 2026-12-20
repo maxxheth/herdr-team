@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import stat
 import subprocess as sp
 import sys
 import tempfile
@@ -27,6 +28,7 @@ COUNCIL_MODELS = {
     "neon": "gemini-4-neon-xhigh",
 }
 LEADS = ("codex", "claude", "agy")
+JOB_INPUT_LIMIT = 120000
 SCOPES = ("trivial", "small", "medium", "large", "complex", "massive")
 LIMITS = {
     "codex": (0, 0, 1, 3, 5, 5),
@@ -54,19 +56,40 @@ if args[0]=='codex':
 elif args[0]=='agy' and '--input-format' in args:
     packet=json.dumps({"event":"user","message":{"content":prompt}})+"\n"
     result=subprocess.run(args,input=packet.encode(),stdout=subprocess.PIPE)
+    failure="provider"
     try:
         if result.returncode:
             raise ValueError
+        failure="malformed" if result.stdout.strip() else "empty"
         events=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
-        if any(not isinstance(e,dict) or e.get("event")=="error" for e in events):
+        if any(not isinstance(e,dict) for e in events):
             raise ValueError
+        if any(e.get("event")=="error" for e in events):
+            failure="provider"
+            raise ValueError
+        if d.name=="plan":
+            for e in events:
+                kind=e.get("event")
+                if kind not in ("permission","warning","tool_error","tool_result",
+                                "permission_denied","permission_required"):
+                    continue
+                detail=json.dumps(e).lower()
+                if (any(word in detail for word in ("permission denied","permission required",
+                        "permission_denied","permission_required","auto-denied",'"denied"'))
+                        or ("required the" in detail and "permission" in detail)):
+                    failure="permission"
+                    raise ValueError
         reply, = [e.get("result") for e in events if e.get("event")=="result"]
+        if isinstance(reply,dict) and reply.get("status") not in (None,"SUCCESS"):
+            failure="provider"
         if (not isinstance(reply,dict) or reply.get("status")!="SUCCESS"
                 or not isinstance(reply.get("response"),str)):
             raise ValueError
         (d/'answer').write_text(reply["response"])
     except ValueError:
         (d/'agy-error.log').write_bytes(result.stdout)
+        if d.name=="plan":
+            (d/'failure').write_text(failure)
         print("AGY response failed, see agy-error.log", file=sys.stderr)
         sys.exit(result.returncode or 1)
 elif args[0]=='claude':
@@ -116,7 +139,26 @@ def approve(lead, case, task, root, *, council=False):
     )
 
 
-def command(role, effort, writing):
+def planner_context(root):
+    # Never send arbitrary filenames or file contents.
+    markers = (
+        "Cargo.toml go.mod package.json pyproject.toml requirements.txt composer.json "
+        "pom.xml Gemfile Makefile CMakeLists.txt Dockerfile README.md src lib app docs tests test"
+    )
+    found = []
+    for name in markers.split():
+        try:
+            mode = (root / name).lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+            found.append(name + ("/" if stat.S_ISDIR(mode) else ""))
+    return json.dumps(found)
+
+
+def command(role, effort, writing, *, planning=False):
+    if planning:
+        check(role == "agy" and not writing, "Invalid planner role")
     model = MODELS[role]
     if role == "codex":
         return [
@@ -166,6 +208,8 @@ def command(role, effort, writing):
     deny = ["mcp(*)"]
     if not writing:
         deny.extend(["write_file(*)", "unsandboxed(*)"])
+    if planning:
+        deny.extend(["command(*)", "read_file(*)", "read_url(*)", "execute_url(*)"])
     return [
         "agy",
         "--model",
@@ -192,10 +236,66 @@ def parse(text):
     return answer
 
 
+def planner_response(folder, tag, rc):
+    # Only fixed diagnostic labels leave the private job directory.
+    reason = "provider failure"
+    if rc:
+        failure = folder / "failure"
+        if failure.exists():
+            reason = {
+                "permission": "permission denied",
+                "empty": "empty response",
+                "malformed": "malformed response",
+            }.get(failure.read_text(), reason)
+
+    markers = (
+        b"permission denied",
+        b"permission required",
+        b"permission_denied",
+        b"permission_required",
+    )
+    for path in (folder / "log", folder / "agy-error.log"):
+        if path.exists():
+            with path.open("rb") as stream:
+                for line in stream:
+                    if path.name == "agy-error.log":
+                        try:
+                            event = json.loads(line)
+                        except (ValueError, RecursionError):
+                            event = None  # Plain-text provider diagnostic.
+                        if isinstance(event, dict) and event.get("event") in (
+                            "user",
+                            "assistant",
+                            "message",
+                        ):
+                            continue
+                    line = line.lower()
+                    if any(marker in line for marker in markers) or (
+                        b"permission" in line
+                        and (b"auto-denied" in line or b"required the" in line)
+                    ):
+                        reason = "permission denied"
+                        break
+    if not rc and reason != "permission denied":
+        answer = folder / "answer"
+        data = answer.read_bytes() if answer.exists() else b""
+        reason = "malformed response" if data.strip() else "empty response"
+        try:
+            return parse(data.decode())
+        except (ValueError, RuntimeError):
+            pass
+    raise RuntimeError(
+        f"Planner {reason} ({tag} exited {rc}). Inspect private records in {folder} "
+        "and hc ls before retrying."
+    )
+
+
 def launch(run, root, name, model, effort, prompt, cmd):
     folder = run / name
     folder.mkdir()
-    check(len(prompt.encode()) < 120000, "Job input too large. Split this task.")
+    check(
+        len(prompt.encode()) < JOB_INPUT_LIMIT, "Job input too large. Split this task."
+    )
     (folder / "prompt").write_text(prompt)
     tag = f"{run.name[-8:]}-{name}"[:32]
     print(f"{tag}  {model}  {effort}", flush=True)
@@ -225,6 +325,8 @@ def launch(run, root, name, model, effort, prompt, cmd):
     ]
     with (folder / "log").open("wb") as log:
         rc = sp.run(argv, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT).returncode
+    if name == "plan":
+        return planner_response(folder, tag, rc)
     log = folder / ("agy-error.log" if (folder / "agy-error.log").exists() else "log")
     check(rc == 0, f"{tag} exited {rc}. Check {log} and hc ls before retrying.")
     try:
@@ -249,6 +351,10 @@ class Team:
         else:
             check(effort in ("low", "medium", "high", "xhigh"), "Effort denied")
         prompt = RULES + instructions + "\nOriginal request " + json.dumps(self.task)
+        planning = name == "plan"
+        if planning:
+            root = self.run / "empty-plan"
+            root.mkdir(mode=0o700)
         answer = launch(
             self.run,
             root or self.root,
@@ -256,7 +362,7 @@ class Team:
             MODELS[role],
             effort,
             prompt,
-            command(role, effort, writing),
+            command(role, effort, writing, planning=planning),
         )
         folder = self.run / name
         if name == "plan":
@@ -277,31 +383,48 @@ class Team:
             "plan",
             "agy",
             "medium",
-            """Read only. Assess the request and produce
+            """Read only. Use only the request and supplied context. Do not call tools.
+The working directory is intentionally empty. Put necessary repository inspection
+in probes for later workers. Assess the request and produce
 {"scope":"trivial|small|medium|large|complex|massive","lead":"codex|claude|agy",
 "tasks":["bounded implementation task"],"independent":false,"probes":["specific investigation"]}.
 Use one scope and lead. Prefer Codex for code, Claude for architecture, AGY for parallel
 exploration. Use 1-8 tasks. Only mark independent for disjoint parallel changes with
-no ordering dependencies. Use few probes for small tasks. """
+no ordering dependencies. Use at most 8 probes, fewer for small tasks. """
             + (
                 "Break up independent work for a swarm."
                 if swarm
                 else "Prefer one integrated task."
             )
-            + (f" The implementation lead is fixed to {lead}." if lead else ""),
+            + (f" The implementation lead is fixed to {lead}." if lead else "")
+            + "\nSelected root markers (partial, no contents) "
+            + planner_context(self.root),
         )
-        lead = lead or plan.get("lead")
         check(
-            lead in LEADS and plan.get("scope") in SCOPES, "Invalid planner selection"
+            plan.get("lead") in LEADS
+            and plan.get("scope") in SCOPES
+            and isinstance(plan.get("independent"), bool),
+            "Malformed plan selection",
         )
+        lead = lead or plan["lead"]
         tasks, probes = plan.get("tasks"), plan.get("probes")
         check(
             isinstance(tasks, list)
             and 1 <= len(tasks) <= 8
             and isinstance(probes, list)
+            and len(probes) <= 8
             and all(isinstance(x, str) and x.strip() for x in tasks + probes),
-            "Invalid task list",
+            "Malformed plan task or probe list",
         )
+        # Reserve space for fixed instructions. Check dynamic evidence at launch.
+        budget = JOB_INPUT_LIMIT - len(json.dumps(self.task)) - 1024
+        try:
+            check(
+                all(len(item.encode()) < budget for item in tasks + probes),
+                "Malformed plan. Assignment exceeds job input limit.",
+            )
+        except UnicodeEncodeError as exc:
+            raise RuntimeError("Malformed plan. Invalid assignment encoding.") from exc
         level = SCOPES.index(plan["scope"])
         print(f"Scope {SCOPES[level]} | lead {lead} | {len(tasks)} tasks")
         roles = ["helium", "sonnet", "codex"] * 8

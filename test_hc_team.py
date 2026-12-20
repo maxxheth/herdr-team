@@ -43,6 +43,11 @@ if "Herdr Council of Experts member" in prompt:
     if os.getenv("BAD")==model:
         data=dict(verdict="done",summary="invalid")
 elif "Assess the request" in prompt:
+    assert Path.cwd().name=="empty-plan" and not list(Path.cwd().iterdir())
+    assert "Do not call tools" in prompt
+    settings=json.loads(args[args.index("--settings")+1])
+    for action in ("command","unsandboxed","read_file","write_file","read_url","execute_url","mcp"):
+        assert action+"(*)" in settings["permissions"]["deny"]
     data=dict(scope="large", lead="codex", tasks=["change a","change b"],independent=True,probes=["inspect tests"])
 elif "Implement only" in prompt:
     name="a" if "Assignment change a" in prompt or os.getenv("COLLIDE") else "b"
@@ -135,6 +140,49 @@ class Test(unittest.TestCase):
                 self.assertIn("mcp(*)", deny)
                 for rule in ("write_file(*)", "unsandboxed(*)"):
                     self.assertEqual(rule in deny, not writing)
+
+    def test_bounded_planner_context(self):
+        (self.root / "src").mkdir()
+        (self.root / "package.json").write_text("private contents")
+        (self.root / "secret").touch()
+        (self.root / "README.md").symlink_to("secret")
+        self.assertEqual(
+            json.loads(team.planner_context(self.root)), ["package.json", "src/"]
+        )
+        args = team.command("agy", "xhigh", False)
+        self.assertNotIn("command(*)", args[args.index("--settings") + 1])
+
+    def test_invalid_plan_never_dispatches(self):
+        plan = dict(
+            scope="large",
+            lead="agy",
+            tasks=["change"],
+            probes=["inspect"],
+            independent=True,
+        )
+        for invalid in (
+            dict(independent="true"),
+            dict(tasks=[" "]),
+            dict(tasks=["first", "\ud800"]),
+            dict(tasks=["first", "x" * team.JOB_INPUT_LIMIT]),
+            dict(lead=None),
+            dict(probes=["probe"] * 9),
+            dict(scope="unknown"),
+        ):
+            with self.subTest(invalid=invalid):
+                raw = json.dumps(
+                    dict(
+                        event="result",
+                        result=dict(
+                            status="SUCCESS", response=json.dumps(plan | invalid)
+                        ),
+                    )
+                )
+                rc, out = self.launch("--lead", "codex", "test", AGY_RAW=raw)
+                self.assertNotEqual(rc, 0)
+                self.assertIn("Malformed plan", out)
+                self.assertNotIn("probe-", out)
+                self.assertNotIn("implement-", out)
 
     def test_runner_ignores_project_modules(self):
         (self.root / "json.py").write_text("raise RuntimeError('shadowed json')")
