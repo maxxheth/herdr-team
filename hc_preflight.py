@@ -77,7 +77,7 @@ def check_ready(mode):
         print(f"Herdr has {pending} pending incident imports.", file=sys.stderr)
     if not shutil.which("hc"):
         _stop(mode, "tools_missing", "The hc executable is missing from PATH.")
-    missing = [tool for tool in ("codex", "claude", "agy") if not shutil.which(tool)]
+    missing = [tool for tool in ("codex", "claude") if not shutil.which(tool)]
     if missing:
         _stop(
             mode,

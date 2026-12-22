@@ -24,16 +24,10 @@ if Path(args[0]).name=="hc":
     assert not any("max" == a or '"max"' in a for a in cmd)
     sys.exit(subprocess.call(cmd,cwd=args[args.index("--cwd")+1]))
 assert os.getenv("HERDR_MANAGED_JOB") == "1"
-if "--input-format" in args:
-    msg=json.loads(sys.stdin.read())
-    assert msg["event"]=="user"
-    if Path.cwd().name.startswith("source-probe-"):
-        assert {p.name for p in Path.cwd().iterdir()}=={"source.json"}
-        assert "--mode" not in args and "--disable-slash-commands" in args
-        assert json.loads(args[args.index("--settings")+1])["permissions"]["allow"]==["read_file(source.json)"]
-    prompt=msg["message"]["content"]
-else:
-    prompt=sys.stdin.read() if args[-1]=="-" or Path(args[0]).name=="claude" else args[-1]
+prompt=sys.stdin.read()
+if Path.cwd().name.startswith("source-probe-"):
+    assert {p.name for p in Path.cwd().iterdir()}=={"source.json"}
+    assert args[args.index("--tools")+1]==""
 if "Herdr Council of Experts member" in prompt:
     model = args[args.index("--model")+1]
     assert Path.cwd().name.startswith("empty-")
@@ -49,10 +43,12 @@ if "Herdr Council of Experts member" in prompt:
 elif "Assess the request" in prompt:
     assert Path.cwd().name=="empty-plan" and not list(Path.cwd().iterdir())
     assert "Do not call tools" in prompt
-    settings=json.loads(args[args.index("--settings")+1])
-    for action in ("command","unsandboxed","read_file","write_file","read_url","execute_url","mcp"):
-        assert action+"(*)" in settings["permissions"]["deny"]
-    data=dict(scope="large", lead="codex", tasks=["change a","change b"],independent=True,probes=["inspect tests"])
+    assert args[args.index("--tools")+1]==""
+    assert args[args.index("--model")+1]=="claude-opus-5-6"
+    if "PLAN_RAW" in os.environ:
+        print(os.environ["PLAN_RAW"])
+        sys.exit(int(os.getenv("PLAN_EXIT","0")))
+    data=dict(scope="large", lead="claude" if "fixed to claude." in prompt else "codex", tasks=["change a","change b"],independent=True,probes=["inspect tests"])
 elif "Implement only" in prompt:
     name="a" if "Assignment change a" in prompt or os.getenv("COLLIDE") else "b"
     Path(name).write_text("changed")
@@ -61,12 +57,6 @@ else:
     data=dict(verdict="fail" if os.getenv("FAIL") else "pass",summary="review")
 if "-o" in args:
     Path(args[args.index("-o")+1]).write_text(json.dumps(data))
-elif "--input-format" in args:
-    if "AGY_RAW" in os.environ:
-        print(os.environ["AGY_RAW"])
-        sys.exit(int(os.getenv("AGY_EXIT","0")))
-    print(json.dumps(dict(event="init")))
-    print(json.dumps(dict(event="result",result=dict(status=os.getenv("AGY_STATUS","SUCCESS"),response=json.dumps(data)))))
 else:
     print(json.dumps(data))
 """
@@ -79,7 +69,7 @@ class Test(unittest.TestCase):
         self.home = Path(temp.name)
         self.root = self.home / "repo"
         self.root.mkdir()
-        for program in ("hc", "codex", "claude", "agy"):
+        for program in ("hc", "codex", "claude"):
             path = self.home / program
             path.write_text(FAKE)
             path.chmod(0o700)
@@ -135,17 +125,9 @@ class Test(unittest.TestCase):
                     "--disable-slash-commands",
                 ):
                     self.assertIn(flag, args)
-            for role in ("agy", "helium"):
-                args = team.command(role, "xhigh", writing)
-                self.assertNotIn("-p", args)
-                self.assertEqual(args[args.index("--input-format") + 1], "stream-json")
-                settings = json.loads(args[args.index("--settings") + 1])
-                deny = settings["permissions"]["deny"]
-                self.assertIn("mcp(*)", deny)
-                self.assertIn("unsandboxed(*)", deny)
-                self.assertIn("command(*)", deny)
-                for rule in ("write_file(*)",):
-                    self.assertEqual(rule in deny, not writing)
+            for retired in ("agy", "helium"):
+                with self.assertRaises(RuntimeError):
+                    team.command(retired, "medium", writing)
 
     def test_bounded_planner_context(self):
         (self.root / "src").mkdir()
@@ -155,13 +137,13 @@ class Test(unittest.TestCase):
         self.assertEqual(
             json.loads(team.planner_context(self.root)), ["package.json", "src/"]
         )
-        args = team.command("agy", "xhigh", False)
-        self.assertIn("command(*)", args[args.index("--settings") + 1])
+        args = team.command("claude", "medium", False, planning=True)
+        self.assertEqual(args[args.index("--tools") + 1], "")
 
     def test_invalid_plan_never_dispatches(self):
         plan = dict(
             scope="large",
-            lead="agy",
+            lead="codex",
             tasks=["change"],
             probes=["inspect"],
             independent=True,
@@ -172,19 +154,14 @@ class Test(unittest.TestCase):
             dict(tasks=["first", "\ud800"]),
             dict(tasks=["first", "x" * team.JOB_INPUT_LIMIT]),
             dict(lead=None),
+            dict(lead="agy"),
+            dict(lead="claude"),
             dict(probes=["probe"] * 9),
             dict(scope="unknown"),
         ):
             with self.subTest(invalid=invalid):
-                raw = json.dumps(
-                    dict(
-                        event="result",
-                        result=dict(
-                            status="SUCCESS", response=json.dumps(plan | invalid)
-                        ),
-                    )
-                )
-                rc, out = self.launch("--lead", "codex", "test", AGY_RAW=raw)
+                raw = json.dumps(plan | invalid)
+                rc, out = self.launch("--lead", "codex", "test", PLAN_RAW=raw)
                 self.assertNotEqual(rc, 0)
                 self.assertIn("Malformed plan", out)
                 self.assertNotIn("probe-", out)
@@ -192,7 +169,7 @@ class Test(unittest.TestCase):
 
     def test_runner_ignores_project_modules(self):
         (self.root / "json.py").write_text("raise RuntimeError('shadowed json')")
-        rc, out = self.launch("--lead", "agy", "test")
+        rc, out = self.launch("--lead", "claude", "test")
         self.assertEqual(rc, 0, out)
 
     def test_swarm(self):
@@ -200,8 +177,8 @@ class Test(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         for path in ("a", "b"):
             self.assertEqual((self.root / path).read_text(), "changed")
-        self.assertIn("final-1  gemini-4-neon  xhigh", out)
-        self.assertIn("check-2-1  gemini-helium  xhigh", out)
+        self.assertIn("claude-review-1  claude-opus-5-6  high", out)
+        self.assertIn("check-2-1  claude-opus-5-6  xhigh", out)
         rc, out = self.launch("--review")
         self.assertEqual(rc, 0, out)
         self.assertNotIn("implement-", out)
@@ -254,15 +231,23 @@ class Test(unittest.TestCase):
 
     def test_agy_lead(self):
         rc, out = self.launch("--lead", "agy", "test")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("codex or claude", out)
+        self.assertFalse(list(self.home.glob("hc-team-*")))
+
+    def test_claude_lead(self):
+        rc, out = self.launch("--lead", "claude", "test")
         self.assertEqual(rc, 0, out)
-        self.assertIn("plan  gemini-4-neon  medium", out)
-        self.assertIn("implement-1  gemini-helium  medium", out)
+        self.assertIn("plan  claude-opus-5-6  medium", out)
+        self.assertIn("implement-1  claude-opus-5-6  medium", out)
+        self.assertIn("check-1-1  gpt-6.3-astra  xhigh", out)
+        self.assertIn("probe-0  claude-sonnet-5-6  medium", out)
 
     def test_invalid_requests(self):
         for args in [
             ("--send", "/effort max"),
             ("--max-case", "exhausted", "--auto", "test"),
-            ("--max-case", "exhausted", "--lead", "agy", "test"),
+            ("--max-case", "exhausted", "--lead", "claude", "test"),
         ]:
             rc, out = self.launch(*args)
             self.assertNotEqual(rc, 0)
@@ -303,18 +288,10 @@ class Test(unittest.TestCase):
                 self.assertEqual(fable[fable.index("--tools") + 1], "")
                 self.assertIn("--strict-mcp-config", fable)
                 self.assertIn("xhigh", fable)
-                neon = records["gemini-4-neon-xhigh"]
-                deny = json.loads(neon[neon.index("--settings") + 1])["permissions"][
-                    "deny"
-                ]
-                for permission in (
-                    "read_url(*)",
-                    "command(*)",
-                    "write_file(*)",
-                    "mcp(*)",
-                    "execute_url(*)",
-                ):
-                    self.assertIn(permission, deny)
+                opus = records["claude-opus-5-6"]
+                self.assertEqual(opus[opus.index("--tools") + 1], "")
+                self.assertIn("--strict-mcp-config", opus)
+                self.assertIn("xhigh", opus)
                 self.assertEqual(team.git(self.root, "status", "--porcelain"), b"")
 
     def test_council_research(self):
@@ -348,19 +325,6 @@ class Test(unittest.TestCase):
                 self.assertIn("--strict-mcp-config", args)
                 self.assertIn("WebFetch(domain:dev.mysql.com)", args)
                 self.assertNotIn("WebFetch", args)
-            else:
-                perms = json.loads(args[args.index("--settings") + 1])["permissions"]
-                self.assertEqual(perms["allow"], [f"read_url({d})" for d in domains])
-                for action in (
-                    "command",
-                    "unsandboxed",
-                    "read_file",
-                    "write_file",
-                    "execute_url",
-                    "mcp",
-                ):
-                    self.assertIn(action + "(*)", perms["deny"])
-                self.assertNotIn("read_url(*)", perms["deny"])
 
     def test_research_needs_citations(self):
         for source in (
@@ -401,34 +365,8 @@ class Test(unittest.TestCase):
         self.assertNotEqual(rc, 0, out)
         self.assertFalse(list(self.home.glob("*.json")))
 
-    def test_council_transport_diagnostics(self):
-        for raw, code in (
-            ("login required", 7),
-            ("unexpected", 0),
-            ("[]", 0),
-            ('{"event":"result","result":{"status":"SUCCESS"}}', 0),
-        ):
-            with self.subTest(raw=raw):
-                rc, out = self.launch(
-                    COUNCIL, "review", "Evaluate", AGY_RAW=raw, AGY_EXIT=str(code)
-                )
-                self.assertNotEqual(rc, 0)
-                self.assertIn(f"exited {code or 1}", out)
-                self.assertIn("agy-error.log", out)
-                self.assertNotIn("login required", out)
-                self.assertTrue(
-                    any(
-                        log.read_text().strip() == raw
-                        for log in self.home.glob(
-                            "hc-council-*/council-neon/agy-error.log"
-                        )
-                    )
-                )
-                for record in self.home.glob("*.json"):
-                    record.unlink()
-
     def test_council_fail_closed(self):
-        rc, out = self.launch(COUNCIL, "assess", "Review", AGY_STATUS="ERROR")
+        rc, out = self.launch(COUNCIL, "assess", "Review", BAD="claude-opus-5-6")
         self.assertNotEqual(rc, 0)
         self.assertIn("Council incomplete", out)
         for record in self.home.glob("*.json"):
@@ -459,7 +397,7 @@ class Test(unittest.TestCase):
                 "plan",
                 "Test",
                 "--max-member",
-                "neon",
+                "opus",
                 "--max-case",
                 "severe-bugs",
             ),

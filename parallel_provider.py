@@ -29,7 +29,7 @@ establish order only. If work needs upstream changes absent from this pinned che
 request approval for integration before implementation. Infer testable acceptance if missing.
 On success also return deps (array of prerequisite catalog IDs), resources (array
 of exclusive shared resource names like port:8000 or db:sample), preferred (one
-of codex, claude, agy), and acceptance (string). Use [] when none apply.""",
+of codex, claude), and acceptance (string). Use [] when none apply.""",
     "write": """Implement only this assignment. Run relevant checks. Include evidence
 (a string with changed paths, commands, results and any verification limits).""",
     "repair": """Verify the review findings and fix outstanding defects within scope.
@@ -135,7 +135,7 @@ def command(role, phase, config, size="medium"):
 def team_turn(tree, folder, task):
     if any(not shutil.which(tool) for tool in ("hc", *hc_team.LEADS)):
         return result(
-            "unavailable", "Explicit team requires hc, codex, claude and agy."
+                "unavailable", "Explicit team requires hc, codex and claude."
         )
     try:
         check_ready("parallel")

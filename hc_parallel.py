@@ -25,6 +25,7 @@ from parallel_engine import (
     tick,
     choices,
     release,
+    validate_provider_config,
 )
 from parallel_store import (
     atomic,
@@ -351,6 +352,7 @@ def main():
                     if not s["end"]:
                         raise ValueError("Drain session before refreshing policy")
                     s["config"] = config(HOME, args)
+                validate_provider_config(s["config"])
                 if s["end"]:
                     s.update(state="RUNNING", end=None)
                 for p in rows:

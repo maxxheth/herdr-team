@@ -17,7 +17,7 @@ TASKS = {
 FOCUS = {
     "astra": "correctness, invariants, integration risks and verification",
     "fable": "architecture, requirements, maintainability and failure modes",
-    "neon": "operability, infrastructure dependencies, trust boundaries and resilience",
+    "opus": "operability, infrastructure dependencies, trust boundaries and resilience",
 }
 HEADER = """You are an independent Herdr Council of Experts member. Advisory work only.
 You are already delegated. Never start another agent or council.
@@ -158,7 +158,8 @@ def expert_command(member, effort, domains=()):
         ):
             cmd.extend(["--disable", feature])
         return cmd
-    if member == "fable":
+    if member in ("fable", "opus"):
+        check(member != "opus" or effort == "xhigh", "Opus requires xhigh")
         return [
             "claude",
             "--print",
@@ -186,35 +187,7 @@ def expert_command(member, effort, domains=()):
             "--output-format",
             "text",
         ]
-    check(member == "neon" and effort == "xhigh", "Neon requires xhigh")
-    deny = [
-        f"{action}(*)"
-        for action in (
-            "command",
-            "unsandboxed",
-            "read_file",
-            "write_file",
-            "execute_url",
-            "mcp",
-        )
-    ]
-    if not domains:
-        deny.append("read_url(*)")
-    permissions = {"deny": deny}
-    if domains:
-        permissions["allow"] = [f"read_url({host})" for host in domains]
-    return [
-        "agy",
-        "--model",
-        model,
-        "--disable-slash-commands",
-        "--settings",
-        json.dumps({"permissions": permissions}),
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-    ]
+    raise RuntimeError("Unknown Council member")
 
 
 def convene(root, mode, question, files, max_member=None, case=None, *, research=()):

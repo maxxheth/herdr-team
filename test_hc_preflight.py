@@ -56,8 +56,8 @@ class Readiness(unittest.TestCase):
 
     def test_provider_missing_and_issue_access(self):
         with patch("hc_council.pool") as pool:
-            self.which.side_effect = lambda name: None if name == "agy" else "/test"
-            with self.assertRaisesRegex(hc_preflight.Blocked, "agy"):
+            self.which.side_effect = lambda name: None if name == "claude" else "/test"
+            with self.assertRaisesRegex(hc_preflight.Blocked, "claude"):
                 hc_council.convene(self.root, "plan", "private question", [])
             self.which.side_effect = None
             self.report["issue_state"] = "read_only"

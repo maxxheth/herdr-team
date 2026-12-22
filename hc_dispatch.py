@@ -42,7 +42,7 @@ INPUTS = {
             dict(
                 mode=dict(type="string", enum=["auto", "review", "swarm"]),
                 task=_TEXT,
-                lead=dict(type="string", enum=["codex", "claude", "agy"]),
+                lead=dict(type="string", enum=list(hc_team.LEADS)),
             ),
             "mode",
         ),

@@ -9,7 +9,7 @@ import subprocess
 
 
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
-PROVIDERS = ("codex", "claude", "agy")
+PROVIDERS = ("codex", "claude")
 
 
 def _digest(text):
@@ -138,6 +138,8 @@ def _plan(fields, source, text, default_id, project, inbox):
         )
         if any(not ID.fullmatch(d) for d in deps):
             raise ValueError("invalid dependency ID")
+        if "agy" in (provider, review):
+            raise ValueError("The agy provider is retired. Choose codex or claude.")
         if provider not in (*PROVIDERS, "auto", "team") or review not in PROVIDERS:
             raise ValueError("unknown provider or reviewer")
         if size not in ("small", "medium", "large"):

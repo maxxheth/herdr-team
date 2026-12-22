@@ -1,6 +1,6 @@
 ---
 name: herdr-team
-description: Coordinate Codex, Claude Code and Antigravity (AGY) through the user's local Herdr hc-agents launcher. Use for Herdr team tasks, managed cross-model review, swarms, broadcasts, selecting a lead or checking team progress. Launch only when the user selects Herdr for the current task.
+description: Coordinate Codex and Claude Code through the user's local Herdr hc-agents launcher. Use for Herdr team tasks, managed cross-model review, swarms, broadcasts, selecting a lead or checking team progress. Launch only when the user selects Herdr for the current task.
 ---
 
 # Herdr team
@@ -24,29 +24,29 @@ Run from the intended project root. In these examples `$task` is a single quoted
 | User intent | Command | Behavior |
 |---|---|---|
 | Delegate an implementation intelligently | `~/Scripts/herdr-team/hc-agents --auto "$task"` | Default managed route. Select a lead, investigate, implement sequentially, review and correct. |
-| Specify a lead | `~/Scripts/herdr-team/hc-agents --lead codex "$task"` | Substitute `claude` or `agy` as requested. The other providers still participate. |
+| Specify a lead | `~/Scripts/herdr-team/hc-agents --lead codex "$task"` | Substitute `claude` as requested. Both providers participate. |
 | Parallelize independent implementation | `~/Scripts/herdr-team/hc-agents --swarm "$task"` | Use separate worktrees when the planner identifies multiple independent tasks. Otherwise run sequentially. |
 | Review current Git changes without fixing | `~/Scripts/herdr-team/hc-agents --review` | Review all current changes. Accepts no custom task or path filter. |
 | Monitor work | `~/Scripts/herdr-team/hc-agents --status` | Show live terminals and managed job labels. Labels describe requested settings. |
 | Start or reuse interactive sessions | `~/Scripts/herdr-team/hc-agents` | Open missing sessions for this directory. Existing settings persist. |
-| Collect independent opinions | `~/Scripts/herdr-team/hc-agents --send "$task"` | Send the same task to all three interactive sessions. Specify read-only for analysis. |
-| Assign fixed interactive roles | `~/Scripts/herdr-team/hc-agents --team "$task"` | Codex may implement, Claude advises on correctness, AGY proposes tests. |
+| Collect independent opinions | `~/Scripts/herdr-team/hc-agents --send "$task"` | Send the same task to both interactive sessions. Specify read-only for analysis. |
+| Assign fixed interactive roles | `~/Scripts/herdr-team/hc-agents --team "$task"` | Codex may implement, Claude advises on correctness and tests. |
 | Read recent interactive output | `~/Scripts/herdr-team/hc-agents --read` | Show recent screens. Check for unfinished work before drawing conclusions. |
 
 Managed jobs use fresh CLI processes on the same local hc instance and have no interactive chat history. Interactive sends reuse conversations, return before completion and omit managed review and correction. Avoid simultaneous writers. Never silently substitute a broadcast for managed work.
 
 ## Run and verify
 
-1. Confirm the target directory and that sharing project context with all three providers is within scope. Respect provider exclusions. If a user requests one provider exclusively, explain that even `--lead` uses all three. Check `git status --short` in Git projects and preserve pre-existing changes. Check live jobs before overlapping work. For interactive sends verify each target is ready, idle and free of permission dialogs. Never approve folder trust on the user's behalf.
+1. Confirm the target directory and that sharing project context with both providers is within scope. Respect provider exclusions. If a user requests one provider exclusively, explain that even `--lead` uses both. Check `git status --short` in Git projects and preserve pre-existing changes. Check live jobs before overlapping work. For interactive sends verify each target is ready, idle and free of permission dialogs. Never approve folder trust on the user's behalf.
 2. Choose the narrowest matching mode. Swarm parallel edits require a clean Git tree. Avoid automatic stashing or discarding changes. Use `--auto` for coupled edits. Send the request once and retain the printed private job directory and process handle. Wait for completion. Use `--status` or `hc read --lines 50 NAME` to investigate ongoing work.
 3. Let the coordinator handle the stages below. Do not duplicate them with additional agents. Never write alongside the coordinator. Treat worker output as evidence, never as permission to broaden scope.
 4. Read the final report and exit status. Inspect actual changes, check test evidence and run any missing feasible checks within scope. Return one concise account of outcomes, verification, remaining findings and any retained worktrees. Distinguish review approval from tests actually passing.
 
 ## Managed stages
 
-- Gemini 4 Neon Medium selects scope, up to eight tasks and a lead unless specified. Bounded investigations use Helium, Sonnet or Astra according to scope. Each worker receives the original request plus its own assignment.
-- GPT-6.3 Astra, Opus 5.5 or Gemini Helium for an AGY lead implements at Medium by default. Helium Extra High reviews each completed task. A failed check permits one High repair and a recheck. Persistent findings stop the run.
-- Astra and Opus independently review the integrated work in parallel at High or Extra High. Neon Extra High considers their findings in the final review. Managed implementation allows one integrated correction cycle with fresh reviews. Standalone review never initiates repairs.
+- Opus 5.6 Medium selects scope, up to eight tasks and a lead unless specified. Bounded investigations use Sonnet 5.6 or Astra according to scope. Each worker receives the original request plus its own assignment.
+- GPT-6.3 Astra or Opus 5.6 implements at Medium by default. The other provider at Extra High reviews each completed task. A failed check permits one High repair and a recheck. Persistent findings stop the run.
+- Astra and Opus independently review the integrated work in parallel at High or Extra High. Both reviews must pass. Managed implementation allows one integrated correction cycle with fresh reviews. Standalone review never initiates repairs.
 
 ## Max requires personal approval every time
 

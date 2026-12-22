@@ -91,10 +91,10 @@ class IntakeTests(unittest.TestCase):
             plans = self.backlog(
                 dict(resources=["db"]),
                 dict(
-                    project=str(target), resources=resources, priority=4, review="agy"
+                    project=str(target), resources=resources, priority=4, review="claude"
                 ),
             )
-            self.assertEqual(plans[0]["review"], "agy")
+            self.assertEqual(plans[0]["review"], "claude")
             self.assertEqual([p["classification"] for p in plans], [expected] * 2)
 
     def test_dependency_graph(self):

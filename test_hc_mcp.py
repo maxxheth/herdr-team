@@ -249,11 +249,11 @@ class BrokerTests(unittest.TestCase):
         self.assertNotIn("Synthetic check", log)
 
     @patch("hc_mcp.health.probe", return_value={"core": "ready"})
-    @patch("hc_mcp.shutil.which", side_effect=["/private", None, None, None])
+    @patch("hc_mcp.shutil.which", side_effect=["/private", None, None])
     def test_host_discovery_without_paths(self, which, probe):
         reply = call(ready(), "herdr_health", {})["result"]
         files = reply["structuredContent"]["executables"]
-        self.assertEqual(files, dict(hc=True, codex=False, claude=False, agy=False))
+        self.assertEqual(files, dict(hc=True, codex=False, claude=False))
         self.assertNotIn("/private", str(reply))
         self.assertTrue(call(ready(), "herdr_health", {"path": "/"})["error"])
         probe.assert_called_once()
@@ -274,7 +274,7 @@ class BrokerTests(unittest.TestCase):
         # A unique script and test home keep the live dispatcher and Core unreachable.
         tools = self.home / ".local/bin"
         tools.mkdir(parents=True)
-        for name in ("codex", "agy", "claude", "hc"):
+        for name in ("codex", "claude", "hc"):
             exe = tools / name
             exe.write_text(FAKE)
             exe.chmod(0o700)
@@ -293,7 +293,7 @@ class BrokerTests(unittest.TestCase):
         guard = f"""
     assert HOME == Path({str(self.home)!r}) == Path.home()
     assert STATE == Path({str(self.state)!r})
-    for name in ("codex", "agy", "claude", "hc"):
+    for name in ("codex", "claude", "hc"):
         assert shutil.which(name) == str(HOME / ".local/bin" / name)
 """
         child.write_text(source.replace(main, main + guard))

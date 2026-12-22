@@ -60,7 +60,7 @@ an array changes these generated IDs. Revision hashes include the resolved
 project and plan content.
 
 - Higher integer `priority` goes first. The default is 0.
-- `provider` defaults to `auto`. Other values are `codex`, `claude`, `agy` and
+- `provider` defaults to `auto`. Other values are `codex`, `claude` and
   `team`. The `review` field accepts an individual provider and defaults to `codex`.
 - `size` accepts `small`, `medium` (default) or `large`.
 - `deps` lists prerequisite IDs. Missing, cyclic or blocked prerequisites

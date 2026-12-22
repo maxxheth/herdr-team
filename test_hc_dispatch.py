@@ -41,7 +41,8 @@ class DispatchTests(unittest.TestCase):
             (TEAM, dict(mode="auto")),
             (TEAM, dict(mode="review", task=None)),
             (TEAM, dict(mode="review", max_case=True)),
-            (TEAM, dict(mode="swarm", lead="agy", task="a")),
+            (TEAM, dict(mode="auto", lead="agy", task="a")),
+            (TEAM, dict(mode="swarm", lead="claude", task="a")),
             (TEAM, dict(mode="auto", lead="other", task="a")),
             (TEAM, dict(mode="auto", task="é" * 4000)),
             (TEAM, dict(mode="auto", task="a\r")),
@@ -81,13 +82,13 @@ class DispatchTests(unittest.TestCase):
     @patch("hc_team.main")
     def test_team(self, main):
         main.side_effect = lambda *_: print("Reviews passed\n" + "é" * 20000)
-        result = self.run_job(TEAM, mode="auto", task="--max-case", lead="agy")
+        result = self.run_job(TEAM, mode="auto", task="--max-case", lead="claude")
         self.assertTrue(result["ok"])
         self.assertLessEqual(len(result["summary"].encode()), 32768)
         args, root = main.call_args.args
         self.assertEqual(root, PROJECT)
         self.assertIsNone(args.max_case)
-        self.assertEqual(args.lead, ("agy", "--max-case"))
+        self.assertEqual(args.lead, ("claude", "--max-case"))
         self.run_job(TEAM, mode="swarm", task="fix")
         self.assertEqual(main.call_args.args[0].swarm, "fix")
 

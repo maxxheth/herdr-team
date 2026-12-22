@@ -19,8 +19,6 @@ import time
 
 role = Path(sys.argv[0]).name
 prompt = sys.stdin.read()
-if role == "agy":
-    prompt = json.loads(prompt)["message"]["content"]
 phase = prompt.splitlines()[0].split()[-1]
 plan = json.loads(prompt.splitlines()[-1])
 key = plan["id"]
@@ -63,8 +61,6 @@ record("end")
 payload = json.dumps(answer)
 if role == "codex":
     Path(sys.argv[sys.argv.index("-o")+1]).write_text(payload)
-elif role == "agy":
-    print(json.dumps(dict(event="result", result=dict(status="SUCCESS", response=payload))))
 else:
     print(payload)
 """
@@ -77,7 +73,7 @@ class ParallelCLI(unittest.TestCase):
         self.home = Path(temp.name).resolve()
         self.state = self.home / ".local/state/hc-agents/parallel"
         self.state.mkdir(mode=0o700, parents=True)
-        limits = dict(codex=3, claude=1, agy=1)
+        limits = dict(codex=3, claude=1)
         config = dict(
             providers=list(limits),
             limits=limits,
@@ -160,7 +156,7 @@ class ParallelCLI(unittest.TestCase):
             dict(id="one", provider="codex"),
             dict(id="two", project=str(self.repository("second")), provider="codex"),
             dict(id="three", project=str(self.repository("third")), provider="claude"),
-            dict(id="follow", deps=["two"], provider="agy"),
+            dict(id="follow", deps=["two"], provider="claude"),
         )
         self.cli("--dry-run", self.backlog)
         self.assertFalse((self.home / "events").exists())
@@ -181,7 +177,7 @@ class ParallelCLI(unittest.TestCase):
             min(self.event(k, "write", "end")[1] for k in keys),
         )
         role, start = self.event("follow", "write", "start")
-        self.assertEqual(role, "agy")
+        self.assertEqual(role, "claude")
         self.assertGreater(start, self.event("two", "review", "end")[1])
         self.assertGreater(start, self.event("one", "review", "end")[1])
 
@@ -199,6 +195,34 @@ class ParallelCLI(unittest.TestCase):
         self.event("reject", "write", "start")
         self.cli("--archive")
         self.assertEqual(self.plans()["reject"]["state"], "ARCHIVED")
+
+    def test_retired_assignments_block_only_affected_work(self):
+        self.select(
+            dict(id="old", provider="agy"),
+            dict(id="oldreview", review="agy"),
+            dict(id="valid", provider="codex"),
+        )
+        self.assertIn("retired", self.cli("--dry-run", self.backlog))
+        self.cli(self.backlog, code=1)
+        rows = self.plans()
+        self.assertEqual(rows["valid"]["state"], "COMPLETED")
+        for name in ("old", "oldreview"):
+            self.assertEqual(rows[name]["turns"], [])
+            self.assertIn("retired", rows[name]["error"])
+
+    def test_saved_legacy_team_cannot_resume_with_new_roster(self):
+        self.select(dict(id="oldteam", provider="team"))
+        self.cli(self.backlog, code=1)
+        with sqlite3.connect(self.state / "registry.db") as db:
+            db.execute("UPDATE plans SET body=json_remove(body,'$.team_version')")
+            db.execute(
+                "UPDATE sessions SET body=json_set(body,'$.config.limits.agy',1)"
+            )
+        self.cli("--resume", code=2)
+        self.cli("--resume", "--refresh-config", code=1)
+        row = self.plans()["oldteam"]
+        self.assertIn("roster", row["blocker"])
+        self.assertEqual(len(row["turns"]), 1)
 
     def test_resource_and_provider_limits(self):
         self.select(dict(id="offline", provider="claude"))

@@ -17,34 +17,15 @@ class Investigation(unittest.TestCase):
 
     def test_session_permissions(self):
         for role, kwargs in (
-            ("agy", {"planning": True}),
-            ("helium", {"investigating": True}),
-            ("agy", {}),
-            ("helium", {}),
+            ("claude", {"planning": True}),
+            ("sonnet", {"investigating": True}),
         ):
             args = team.command(role, "medium", False, **kwargs)
             self.assertIn("--disable-slash-commands", args)
-            self.assertNotIn("--mode", args)
-            self.assertNotIn("--dangerously-skip-permissions", args)
-            settings = json.loads(args[args.index("--settings") + 1])
-            self.assertEqual(settings["agentMode"], "")
-            perms = settings["permissions"]
-            deny = set(perms["deny"])
-            self.assertTrue({"write_file(*)", "unsandboxed(*)", "mcp(*)"} <= deny)
-            if kwargs:
-                self.assertTrue({"command(*)", "read_url(*)", "execute_url(*)"} <= deny)
-            if kwargs.get("investigating"):
-                self.assertEqual(perms["allow"], ["read_file(source.json)"])
-                self.assertNotIn("read_file(*)", deny)
-            if kwargs.get("planning"):
-                self.assertIn("read_file(*)", deny)
-        writing = team.command("helium", "medium", True)
-        self.assertEqual(
-            json.loads(writing[writing.index("--settings") + 1]),
-            {"permissions": {"deny": ["mcp(*)", "command(*)", "unsandboxed(*)"]}},
-        )
-        with self.assertRaises(RuntimeError):
-            team.command("helium", "medium", True, investigating=True)
+            self.assertIn("--strict-mcp-config", args)
+            self.assertEqual(args[args.index("--tools") + 1], "")
+            with self.assertRaises(RuntimeError):
+                team.command(role, "medium", True, **kwargs)
 
     def test_snapshot_in_fake_auto(self):
         folder = self.root / "plugin"
@@ -99,11 +80,11 @@ class Investigation(unittest.TestCase):
         (self.root / "hard.py").unlink()
         (self.root / "hard.py").hardlink_to(outside / "leak.py")
         target = self.cli.home / "snapshot"
-        prompt = probe.prepare_probe(self.root, target, "source29", 500)
+        with self.assertRaisesRegex(RuntimeError, "input too large"):
+            probe.prepare_probe(self.root, target, "source29", 500)
         data = (target / "source.json").read_text()
         self.assertNotIn("PRIVATE", data)
         self.assertLessEqual(len(data), probe.MAX_CONTEXT)
-        self.assertNotIn(data, prompt)
         self.assertEqual(json.loads(data)["excerpts"][0]["path"], "source29.py")
 
     def test_plain_project_snapshot(self):
@@ -134,15 +115,15 @@ class Investigation(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "^Probe context unavailable$"):
                 team.Team(self.root, "task").job(
-                    "probe-0", "helium", "medium", "inspect"
+                    "probe-0", "sonnet", "medium", "inspect"
                 )
             launch.assert_not_called()
 
-    def test_successful_non_agy_transcript_can_quote_denial(self):
+    def test_successful_transcript_can_quote_denial(self):
         folder = self.cli.home / "probe-2"
         folder.mkdir()
         (folder / "log").write_text("user: investigate permission denied")
         (folder / "answer").write_text('{"verdict":"pass","summary":"ok"}')
         self.assertEqual(
-            team.investigation_response(folder, "test", 0, agy=False)["verdict"], "pass"
+            team.investigation_response(folder, "test", 0)["verdict"], "pass"
         )

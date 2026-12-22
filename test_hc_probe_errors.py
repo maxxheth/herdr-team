@@ -26,7 +26,7 @@ class ProbeErrors(unittest.TestCase):
             )
             + '\nelif "Implement only" in prompt:',
         )
-        for executable in ("agy", "claude", "codex"):
+        for executable in ("claude", "codex"):
             (self.cli.home / executable).write_text(fake)
         rc, output = self.cli.launch("--auto", "test")
         (run,) = self.cli.home.glob("hc-team-*")
@@ -56,7 +56,7 @@ class ProbeErrors(unittest.TestCase):
                 "check-three": 'print("command permission was auto-denied PRIVATE",file=sys.stderr); sys.exit(1)',
                 "check-four": 'print("PRIVATE"); sys.exit(0)',
                 "check-five": "sys.exit(0)",
-                "check-six": 'print(json.dumps(dict(event="permission_required",message="PRIVATE"))); data=dict(verdict="pass",summary="ignored")',
+                "check-six": 'print("permission denied",file=sys.stderr); sys.exit(1)',
                 "check-seven": 'print("PRIVATE",file=sys.stderr); sys.exit(9)',
             }
         )
@@ -84,7 +84,7 @@ class ProbeErrors(unittest.TestCase):
                 "check-empty": "sys.exit(0)",
                 "check-verdict": 'data=dict(verdict="PRIVATE",summary="PRIVATE")',
                 "check-summary": 'data=dict(verdict="pass",summary="  ")',
-                "check-stream": 'print("PRIVATE"); sys.exit(0)',
+                "check-stream": 'Path(args[args.index("-o")+1]).write_text("PRIVATE"); sys.exit(0)',
                 "check-timeout": "sys.exit(124)",
             }
         )
@@ -97,7 +97,7 @@ class ProbeErrors(unittest.TestCase):
     def test_nonzero_tool_denial(self):
         rc, output, records, _ = self.run_probes(
             {
-                "check-denial": 'print(json.dumps(dict(event="tool_result",result=dict(status="PERMISSION_DENIED")))); sys.exit(1)',
+                "check-denial": 'print("PERMISSION_DENIED", file=sys.stderr); sys.exit(1)',
             }
         )
         self.assertNotEqual(rc, 0, output)
@@ -106,7 +106,7 @@ class ProbeErrors(unittest.TestCase):
     def test_source_quotes_are_not_permission_events(self):
         rc, output, records, _ = self.run_probes(
             {
-                "check-read": 'print(json.dumps(dict(event="tool_result",result=dict(status="SUCCESS",content="permission denied")))); data=dict(verdict="pass",summary="ok")',
+                "check-read": 'data=dict(verdict="pass",summary="permission denied")',
             }
         )
         self.assertEqual(rc, 0, output)

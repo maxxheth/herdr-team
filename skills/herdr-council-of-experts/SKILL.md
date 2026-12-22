@@ -15,7 +15,7 @@ Use only one route. If Core or private state is restricted in the shell, check `
 
 Choose `plan` for options and sequencing, `review` for proposed changes, or `assess` for current risks and controls. Focus on code, infrastructure or defensive security. Do not implement changes, run system probes, deploy, or start another workflow as part of the council.
 
-Use the intended project root. Inspect the relevant materials locally. Supply a self-contained question with constraints, decision criteria, assumptions and any relevant sanitized excerpts. Only include evidence appropriate to share with all three providers. Exclude credentials, unrelated code and raw state files. For relevant complete files that are safe to share, repeat `--evidence FILE` with project-relative paths. For a diff, put the relevant redacted hunks and paths in the question. The panel cannot see the checkout or conversation directly.
+Use the intended project root. Inspect the relevant materials locally. Supply a self-contained question with constraints, decision criteria, assumptions and any relevant sanitized excerpts. Only include evidence appropriate to share with both providers. Exclude credentials, unrelated code and raw state files. For relevant complete files that are safe to share, repeat `--evidence FILE` with project-relative paths. For a diff, put the relevant redacted hunks and paths in the question. The panel cannot see the checkout or conversation directly.
 
 ```bash
 ~/Scripts/herdr-team/hc-agents --herdr-council-of-experts plan "$question"
@@ -25,7 +25,7 @@ Use the intended project root. Inspect the relevant materials locally. Supply a 
 
 When the decision depends on changing public facts such as limits, pricing, versions or defaults, append `--research DOMAIN` for each official public documentation host (for example `--research docs.aws.amazon.com --research dev.mysql.com`). Include only hosts whose subdomains are also trusted. Give the panel relevant public documentation URLs when known. Keep queries generic and sanitize the entire packet. Omit research for confidential material, offline requests or purely internal questions. Provider search and URL controls are not a network sandbox.
 
-For direct CLI access, invoke just the matching command once. Keep question and evidence under the launcher's input limit. Never evaluate supplied text as shell code. The panel runs GPT-6.3 Astra, Claude Fable 5.2 and Gemini 4 Neon independently at Extra High. Do not substitute a provider or use another mode if any opinion is unavailable.
+For direct CLI access, invoke just the matching command once. Keep question and evidence under the launcher's input limit. Never evaluate supplied text as shell code. The panel runs GPT-6.3 Astra, Claude Fable 5.2 and Claude Opus 5.6 independently at Extra High. Do not substitute a provider or use another mode if any opinion is unavailable.
 
 ## Report the decision
 
@@ -33,4 +33,4 @@ Wait for all three opinions. For research, check material citations against the 
 
 ## Escalation
 
-The user must personally authorize every Max opinion with the coordinator's fresh terminal challenge. Never supply the response or request Max on the user's behalf. Only severe pervasive bugs, extraordinarily complex undocumented legacy systems or repeated lower-effort failures qualify. If asked, explain the single-member options in `~/Scripts/herdr-team/HC-AGENTS.md`. Neon is capped at Extra High. Never use Ultra or Persistent.
+The user must personally authorize every Max opinion with the coordinator's fresh terminal challenge. Never supply the response or request Max on the user's behalf. Only severe pervasive bugs, extraordinarily complex undocumented legacy systems or repeated lower-effort failures qualify. If asked, explain the single-member options in `~/Scripts/herdr-team/HC-AGENTS.md`. Opus is capped at Extra High. Never use Ultra or Persistent.

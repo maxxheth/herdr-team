@@ -92,14 +92,21 @@ during execution, until idle. Resumes use the saved selection.
 
 ## Configuration and allocation
 
+Before upgrading, drain active turns. Back up the private config and remove
+`agy` from providers, limits and reserve. Review affected affinity entries.
+Submit a newly approved revision for pinned retired roles or legacy Team
+assignments. Preserve existing worktrees and evidence. For config-only
+changes on a drained session, `--session ID --resume --refresh-config`
+resumes execution immediately. Review the selection before using it.
+
 Edit `~/.local/state/hc-agents/parallel/config.json`. Settings are snapshotted
-at admission. Unknown keys fail. Example for projects approved for all three
+at admission. Unknown keys fail. Example for projects approved for both
 providers, with a reserved Astra slot and sufficient headroom for Team
 
 ```json
 {
-  "providers": ["codex", "claude", "agy"],
-  "limits": {"codex":4, "claude":3, "agy":3},
+  "providers": ["codex", "claude"],
+  "limits": {"codex":4, "claude":3},
   "reserve": {"codex":1},
   "affinity": {"/work/docs":"claude"},
   "profile":"balanced",
@@ -120,7 +127,7 @@ providers, with a reserved Astra slot and sufficient headroom for Team
 - `profile` sets simultaneous plan slots across registered attempts.
   Conservative, balanced and high mean 1, 3 and 6. Set `concurrent` for a
   custom value. CLI precedence runs from `--max-concurrent` to `--profile`
-  to config. Default family limits are 3 Codex, 1 Claude, 1 AGY. Each
+  to config. Default family limits are 3 Codex, 1 Claude. Each
   admission checks its own snapshot against global occupancy. Use consistent
   limits across sessions. External interactive jobs are outside this count.
 - `reserve` withholds session slots. These are administrative limits.
@@ -133,7 +140,7 @@ providers, with a reserved Astra slot and sufficient headroom for Team
   spend controls, disable paid overages and avoid API-key environments.
 - Native Codex delegation is opt-in. Set `max_agents` from 1 to 5 and
   `depth` to 1 and allow a slot for each child plus the parent. The default
-  is zero. Claude and AGY use bounded single turns. Explicit
+  is zero. Claude uses bounded single turns. Explicit
   `provider: team` requires hc and three free slots per family. Team runs
   its existing managed workflow inside the assigned worktree. A fresh
   reviewer checks successful implementations. Large Codex reviews request

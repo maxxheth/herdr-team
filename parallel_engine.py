@@ -18,7 +18,7 @@ PROFILES = {"conservative": 1, "balanced": 3, "high": 6}
 DEFAULT = dict(
     profile="balanced",
     concurrent=3,
-    limits=dict(codex=3, claude=1, agy=1),
+    limits=dict(codex=3, claude=1),
     providers=["codex"],
     reserve={},
     affinity={},
@@ -44,11 +44,27 @@ PHASES = dict(
 )
 
 
+def validate_provider_config(settings):
+    for key in ("providers", "limits", "reserve", "affinity"):
+        values = settings.get(key, DEFAULT[key])
+        if not isinstance(values, type(DEFAULT[key])):
+            raise ValueError(f"Invalid provider setting {key}")
+        if key == "affinity":
+            values = values.values()
+        if "agy" in values:
+            field = key + (".agy" if key in ("limits", "reserve") else "")
+            raise ValueError(
+                f"Retired agy in {field}. Update Parallel config and refresh "
+                "the drained session before resuming."
+            )
+
+
 def config(home, args):
     path = home / "config.json"
     raw = json.loads(path.read_text()) if path.exists() else {}
     if not isinstance(raw, dict) or raw.keys() - DEFAULT.keys():
         raise ValueError("Invalid config keys")
+    validate_provider_config(raw)
     c = DEFAULT | raw
     c["profile"] = args.profile or c["profile"]
     if not isinstance(c["profile"], str) or c["profile"] not in PROFILES:
@@ -134,6 +150,7 @@ def budget(p, k, c):
 
 
 def initialize(p, home, sid):
+    p["team_version"] = 2
     p.update(
         phase="analyze",
         history=[],
@@ -259,8 +276,27 @@ def harvest(db, home, s, p):
     )
 
 
+def validate_saved_plan(p):
+    for key in ("provider", "assigned", "review", "preferred"):
+        if p.get(key) == "agy":
+            raise ValueError(
+                f"Saved plan {key} uses retired agy. Submit a newly approved revision "
+                "with codex or claude."
+            )
+    if "team" in (p.get("provider"), p.get("assigned")) and p.get("team_version") != 2:
+        raise ValueError(
+            "Saved team plan predates the two-provider roster. "
+            "Submit a newly approved revision to approve the current team."
+        )
+
+
 def reserve(db, home, s, p, rows, used):
     c = s["config"]
+    validate_provider_config(c)
+    try:
+        validate_saved_plan(p)
+    except ValueError as exc:
+        return str(exc)
     reason = "No eligible provider"
     if p["phase"] == "write" and (
         p["review"] not in c["providers"] or not shutil.which(p["review"])

@@ -47,7 +47,7 @@ report the failure without launching providers or changing global permissions.
 
 | Tool | Inputs and limits |
 | --- | --- |
-| `herdr_team` | Use `mode=auto` with a sanitized `task` and optional `lead` of `codex`, `claude` or `agy`. Use `swarm` with a task for independent edits in a clean checkout, or `review` alone for all current Git changes. |
+| `herdr_team` | Use `mode=auto` with a sanitized `task` and optional `lead` of `codex` or `claude`. Use `swarm` with a task for independent edits in a clean checkout, or `review` alone for all current Git changes. |
 | `herdr_council` | One explicit advisory question. Send `mode` of `plan`, `review` or `assess`, a self-contained `question` and optional `research` list of trusted documentation domains. Include sanitized evidence inline. |
 | `herdr_parallel` | Only explicitly approved Parallel work. Supply one to eight `plans`, each with `objective` and `acceptance`. Uses Codex only for this checkout. Checks the dry run before admission. No live intake, cross-project requests or native subagents. |
 | `herdr_status` | Poll the returned `run` on the issuing connection. A started coordinator may still be checking prerequisites. |

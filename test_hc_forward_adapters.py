@@ -25,13 +25,6 @@ class Adapters(unittest.TestCase):
             for role in ("claude", "sonnet"):
                 cmd = hc_team.command(role, "medium", writing)
                 self.assertNotIn("Bash", cmd[cmd.index("--tools") + 1])
-            for role in ("agy", "helium"):
-                cmd = hc_team.command(role, "medium", writing)
-                deny = json.loads(cmd[cmd.index("--settings") + 1])["permissions"][
-                    "deny"
-                ]
-                self.assertIn("command(*)", deny)
-                self.assertIn("unsandboxed(*)", deny)
 
     def test_team_probe_and_writer_resume(self):
         case = team.Test()
@@ -46,7 +39,7 @@ elif "Implement only" in prompt:
     assert "Coordinator results" in prompt and '"exit_code": 0' in prompt
 """,
         )
-        for provider in ("agy", "codex"):
+        for provider in ("claude", "codex"):
             (case.home / provider).write_text(script)
         rc, out = case.launch("--auto", "test")
         self.assertEqual(rc, 0, out)
@@ -64,7 +57,7 @@ elif "Implement only" in prompt:
         case.setUp()
         self.addCleanup(case.doCleanups)
         (case.tree / "source.py").write_text("sample_data")
-        for role in ("codex", "claude", "agy"):
+        for role in ("codex", "claude"):
             tool = case.home / role
             tool.write_text(
                 tool.read_text().replace(

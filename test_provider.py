@@ -16,9 +16,6 @@ name = Path(args[0]).name
 assert os.environ["HERDR_MANAGED_JOB"] == "1"
 assert "private" not in repr(args)
 prompt = sys.stdin.read()
-if name == "agy":
-    assert "--input-format" in args and "-p" not in args
-    prompt = json.loads(prompt)["message"]["content"]
 assert "private" in prompt
 Path("../record").write_text(json.dumps([name, args, prompt]))
 if os.getenv("DENIED"):
@@ -27,10 +24,6 @@ if os.getenv("DENIED"):
 answer = os.environ["RESPONSE"]
 if name == "codex":
     Path(args[args.index("-o")+1]).write_text(answer)
-elif name == "agy":
-    print(json.dumps({"event":"result", "result":{"status":"SUCCESS","response":answer}}))
-    if os.getenv("EXTRA"):
-        print(json.dumps({"event":"error"}))
 else:
     print(answer)
 """
@@ -43,7 +36,7 @@ class Provider(unittest.TestCase):
         self.home = Path(temp.name)
         self.tree = self.home / "repo"
         self.tree.mkdir()
-        for name in ("codex", "claude", "agy"):
+        for name in ("codex", "claude"):
             program = self.home / name
             program.write_text(f"#!{sys.executable}\n" + SCRIPT)
             program.chmod(0o700)
@@ -51,7 +44,7 @@ class Provider(unittest.TestCase):
             id="x",
             text="private",
             assigned="claude",
-            review="agy",
+            review="claude",
             catalog=[dict(id="y", objective="peer-objective", text="other-secret")],
         )
         env = patch.dict(os.environ, PATH=str(self.home))
@@ -90,18 +83,10 @@ class Provider(unittest.TestCase):
         response = self.invoke("review", status="reject", evidence="bad regression")
         self.assertEqual(response["status"], "reject")
         role, args, prompt = self.record()
-        self.assertEqual(role, "agy")
-        self.assertNotIn("--mode", args)
-        self.assertIn("--disable-slash-commands", args)
-        settings = json.loads(args[args.index("--settings") + 1])
-        self.assertEqual(settings["agentMode"], "")
-        self.assertTrue(
-            {"mcp(*)", "unsandboxed(*)", "write_file(*)"}
-            <= set(settings["permissions"]["deny"])
-        )
+        self.assertEqual(role, "claude")
+        self.assertEqual(args[args.index("--tools")+1], "Read,Glob,Grep")
+        self.assertIn("--strict-mcp-config", args)
         self.assertNotIn("peer-objective", prompt)
-        with patch.dict(os.environ, EXTRA="1"):
-            self.assertEqual(self.invoke("review", evidence="ok")["status"], "failed")
 
     def test_writer_and_blockers(self):
         self.assertEqual(self.invoke("write", evidence="tests")["status"], "ok")
@@ -139,7 +124,6 @@ class Provider(unittest.TestCase):
                 "--strict-mcp-config",
                 "--disable-slash-commands",
             ),
-            "agy": ("--settings", "--input-format", "--output-format"),
         }.items():
             args, _ = provider.command(role, "write", {})
             for flag in flags:
