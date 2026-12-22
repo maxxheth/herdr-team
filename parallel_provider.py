@@ -8,6 +8,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import hc_forward
 import hc_team
 from hc_preflight import Blocked, check_ready
 
@@ -203,43 +204,61 @@ def turn(plan, phase, tree: Path, folder: Path, config):
         return result("unavailable", f"{role} executable missing.")
     try:
         args, delegation = command(role, phase, config, plan.get("size"))
-        prompt = "\n".join((f"Phase: {phase}", RULES, delegation, TASKS[phase], task))
-        with (folder / "prompt").open("x") as sink:
-            sink.write(prompt)
-        if os.path.lexists(folder / "answer"):
-            return result("failed", "Expected a fresh attempt directory.")
-        with (folder / "log").open("xb") as log:
-            rc = subprocess.run(
-                [
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    hc_team.RUNNER,
-                    str(folder.resolve()),
-                    *args,
-                ],
-                cwd=tree,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            ).returncode
-        if rc:
-            log = (folder / "log").read_bytes()[-4096:].lower()
-            if b"permission denied" in log or b"permission required" in log:
-                return result(
-                    "permission", "Provider requires permission. Inspect private log."
-                )
-            if b"approval required" in log:
-                return result(
-                    "approval", "Provider requires approval. Inspect private log."
-                )
-            return result("failed", f"{role} exited {rc}. Inspect private log.")
-        with (folder / "answer").open("rb") as source:
-            raw = source.read(128001)
-        if len(raw) > 128000:
-            raise ValueError("oversize")
-        return validate(hc_team.parse(raw.decode()), phase, catalog)
+        prompt = "\n".join(
+            (f"Phase: {phase}", RULES, delegation, TASKS[phase], hc_forward.RULES, task)
+        )
+
+        def invoke(message, index):
+            turn_folder = folder
+            if index:
+                turn_folder = folder / f"resume-{index}"
+                turn_folder.mkdir(mode=0o700)
+            return _invoke(turn_folder, tree, args, role, message)
+
+        answer = hc_forward.run(tree, folder, phase, prompt, invoke, instructions="")
+        return validate(answer, phase, catalog)
+    except hc_forward.ForwardError as exc:
+        status = "approval" if str(exc) == "approval required" else "permission"
+        return result(status, f"Coordinator stopped: {exc}")
     except (OSError, RuntimeError, ValueError, RecursionError):
         return result(
             "failed", f"Invalid {role} invocation or response. Inspect private records."
         )
+
+
+def _invoke(folder, tree, args, role, prompt):
+    with (folder / "prompt").open("x") as sink:
+        sink.write(prompt)
+    if os.path.lexists(folder / "answer"):
+        raise ValueError("Expected fresh attempt")
+    with (folder / "log").open("xb") as log:
+        rc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                hc_team.RUNNER,
+                str(folder.resolve()),
+                *args,
+            ],
+            cwd=tree,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        ).returncode
+    if rc:
+        log = (folder / "log").read_bytes()[-4096:].lower()
+        if b"permission denied" in log or b"permission required" in log:
+            return result(
+                "permission", "Provider requires permission. Inspect private log."
+            )
+        if b"approval required" in log:
+            return result(
+                "approval", "Provider requires approval. Inspect private log."
+            )
+        return result("failed", f"{role} exited {rc}. Inspect private log.")
+    with (folder / "answer").open("rb") as source:
+        raw = source.read(128001)
+    if len(raw) > 128000:
+        raise ValueError("oversize")
+    return hc_team.parse(raw.decode())

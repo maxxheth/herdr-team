@@ -91,7 +91,14 @@ class Provider(unittest.TestCase):
         self.assertEqual(response["status"], "reject")
         role, args, prompt = self.record()
         self.assertEqual(role, "agy")
-        self.assertIn("plan", args)
+        self.assertNotIn("--mode", args)
+        self.assertIn("--disable-slash-commands", args)
+        settings = json.loads(args[args.index("--settings") + 1])
+        self.assertEqual(settings["agentMode"], "")
+        self.assertTrue(
+            {"mcp(*)", "unsandboxed(*)", "write_file(*)"}
+            <= set(settings["permissions"]["deny"])
+        )
         self.assertNotIn("peer-objective", prompt)
         with patch.dict(os.environ, EXTRA="1"):
             self.assertEqual(self.invoke("review", evidence="ok")["status"], "failed")

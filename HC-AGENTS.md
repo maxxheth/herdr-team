@@ -1,6 +1,6 @@
 # Herdr team
 
-From a trusted project directory, use the same shell environment and Herdr session you normally use. Keep `hc-agents`, `hc_team.py`, `hc_council.py`, `hc_health.py`, `hc_preflight.py` and `hc_issues.py` together. See [connectivity and incident recovery](HEALTH.md).
+From a trusted project directory, use the same shell environment and Herdr session you normally use. Keep `hc-agents`, `hc_team.py`, `hc_forward.py`, `hc_capacity.py`, `hc_pressure.py`, `hc_probe.py`, `hc_council.py`, `hc_health.py`, `hc_preflight.py` and `hc_issues.py` together. See [connectivity and incident recovery](HEALTH.md).
 
 ```bash
 ~/Scripts/herdr-team/hc-agents --status
@@ -12,15 +12,51 @@ From a trusted project directory, use the same shell environment and Herdr sessi
 ~/Scripts/herdr-team/hc-agents --swarm "Implement the independent changes in the project plan"
 ```
 
-Managed jobs use fresh CLI processes on the same local hc server. They don't read your interactive conversations. Each provider receives project context and may receive the others' reports. Check that the project can be shared with all three providers. Start with `--review` on a Git project with changes. Read-only roles use Codex read-only, Claude restricted tools and plan mode, and AGY plan mode. Model instructions and plan modes are not operating system isolation.
+Managed jobs use fresh CLI processes on the same local hc server. They don't read your interactive conversations. Each provider receives project context and may receive the others' reports. Check that the project can be shared with all three providers. Start with `--review` on a Git project with changes. Read-only roles use Codex read-only, Claude restricted tools and plan mode, and AGY session permissions. AGY 1.6.1 warns that disabling slash expansion disables the plan flag. Read-only AGY jobs keep expansion disabled, omit that flag, request the [default mode](https://antigravity.google/docs/permissions/) and explicitly deny writes, unsandboxed access and MCP. These CLI settings depend on provider enforcement and do not provide operating system isolation.
 
 Neon Medium plans from the request and a fixed list of project markers present at the root. The planner receives no file contents from this inventory. It runs in an empty directory with command, file, URL and MCP tools denied by session settings. It can request subsequent read-only investigations. A failed or invalid plan stops dispatch.
 
+Each Helium investigation starts in a private directory containing only `source.json`. The session allows reading that file and denies shell commands and URL tools. The coordinator supplies the snapshot inline when space permits. It uses fixed local Git queries for tracked paths, staged names and recent commit IDs. An unreadable Git index stops Helium investigation. In a directory outside Git, the coordinator samples up to 1,024 directory entries for eligible source files without Git metadata. The snapshot contains at most 64 KiB, including up to 16 ranked excerpts of current working files and byte comparisons with the index for small files. Selection samples up to 128 eligible files (in Git, from the first 512 KiB of index output) and reads the first 64 KiB per file. Hidden paths, symlinks, common credential patterns and selected generated files are excluded. These filters can miss secrets and relevant evidence. Only use projects approved for provider access.
+
+The coordinator saves all investigation outcomes in private `probes.json`. A negative finding (`fail`) goes to the implementer as labeled evidence. A blocked investigation or operational error stops dispatch after all probes finish. The CLI lists each failed probe and its category. Inspect private records for details.
+
 Neon Medium plans up to eight tasks and selects a lead unless specified. Up to eight parallel investigations run according to scope. Astra, Opus and Helium execute at Medium. Helium Extra High checks each successful task, with one High repair attempt. Independent Astra and Opus reviews run at High or Extra High. Neon Extra High reviews the combined result. A failed integrated review allows one correction cycle and fresh reviews. Standalone review never requests corrections. Inspect the test evidence before shipping.
 
-The normal writer works in your current checkout. Swarm uses detached Git worktrees for independent tasks in a clean repository. Workers must mark new source files with `git add -N`. Conflicts, untracked files and changed base state stop integration. Successful patches are applied without committing. Changed worktrees are retained under the printed temporary directory. Inspect with `git worktree list` and save anything needed before temporary storage expires. Failures can leave edits in place. There is no automatic rollback.
+The normal writer works in your current checkout. Swarm uses detached Git worktrees for independent tasks in a clean repository. Swarm writers return a `new_files` array with intended new relative paths. The coordinator checks them and runs `git add -N` in the isolated worktree. Conflicts, untracked files and changed base state stop integration. Successful patches are applied without committing. Changed worktrees are retained under the printed temporary directory. Inspect with `git worktree list` and save anything needed before temporary storage expires. Failures can leave edits in place. There is no automatic rollback.
 
 Job prompts, logs, answers and the combined report are in the printed private temporary directory. These may contain sensitive project information. Check `hc ls --table` before retrying interrupted jobs. A terminal may still be running. A malformed result, permission problem or unavailable model stops the workflow. Check the job log and answer. The coordinator never automatically accepts trust dialogs.
+
+## Coordinator command requests
+
+Managed Team and [Parallel](PROVIDERS.md) workers send shell work to the coordinator. Codex launches disable shell and unified execution, Claude's tool list omits Bash, and AGY denies commands and unsandboxed execution. The planner and advisory Council cannot forward commands. A single-use Max approval never covers another provider turn. Interactive terminals and broadcasts have no forwarding protocol.
+
+A worker can return one request in place of its final JSON object.
+
+```json
+{"command_request":{"argv":["rg","validate_input","src"],"cwd":".","purpose":"Find callers before editing","side_effects":"none"}}
+```
+
+The coordinator checks the request against the assigned worktree and phase, then starts a fresh turn of the same provider with the original assignment, requests, exit codes and sanitized output. Workers should finish independent work before requesting a command. Each follow-up can incur provider usage. Use the final answer to report any failed checks. A nonzero command exit can carry useful findings. A denied request, timeout or oversized result stops that assignment.
+
+| Eligible roles | Supported requests |
+|---|---|
+| Investigators, analysts, reviewers and writers | `ls [path]`, `cat path [first_line]` (100 lines), literal `rg text [path]`, `git status --short`, `git ls-files`, `git log --oneline -5`, `git diff` (stat), `git diff --name-only`, `git diff path` |
+| Write and repair only | Use `side_effects` of `sandbox` for `python3 -m unittest`, `python3 -m pytest`, `php -l file.php`, `make test` or `make lint` |
+| Write and repair with an explicit operator grant | `make build` or `make deps`, using `sandbox` and a disposable writable copy |
+
+For a separately approved build or dependency target, scope `HC_APPROVED_MAKE` to the launch process with the exact resolved worktree root, relative working directory and target, for example `{"root":"/srv/example","cwd":".","target":"build"}`. An approval for the original checkout does not apply to separate worktrees. No grant comes from a worker response or project file. The MCP launch environment omits this variable. Other commands need a separate decision. The coordinator never interprets a shell string.
+
+### Dynamic command capacity
+
+Team and Parallel processes sharing the same Linux home directory share one command queue. The primary coordinator has three execution slots. When all available slots are busy, three waiting requests or a two-second wait can activate another three slots. At most four coordinators handle 12 simultaneous commands in total. Each coordinator is a group of local execution slots. The requesting process launches the command and retains its own project data and authorization. Scaling starts no AI sessions or persistent services.
+
+Additional capacity expires after 60 idle seconds. The scheduler checks expiry when admitting work. Before activating a group it checks CPU load, CPU affinity, available memory, available Linux pressure metrics and visible cgroup v2 limits. Expansion requires at least two CPUs, host load below 80% of the CPU count, and at least 1 GiB and 15% memory headroom. The ten-second CPU and memory stall averages must be below 20% and 10% respectively where available. If the required readings are unavailable, the primary slots can still run. These checks govern expansion and never cancel running work.
+
+Investigations and analysis get priority. Other requests join that priority after five seconds. A request can queue for 60 seconds, then has 30 seconds to execute. Parallel's outer deadlines still apply. The limits remain three requests per assignment and 8 KiB of combined output per command.
+
+The private `~/.local/state/hc-agents/commands/` directory holds lock files and idle timestamps. Do not delete it during a run. The next admission reclaims abandoned tickets without replaying commands. The coordinator claims each job round once in `command-N.json` before executing. A pending record after interruption requires reconciliation. Completed records show a request ID, coordinator number, slot, queue and execution times, exit status and sanitized output. Team follow-ups use `-rN` job suffixes. Parallel uses `resume-N` directories.
+
+Local inspection requires Linux and `/usr/bin/python3`. Git and checks require working `/usr/bin/bwrap` with user namespaces. Git sees a read-only mount. Checks use system tools without network access on a filtered snapshot limited to 4,096 entries and 32 MiB. Hidden files, linked files, dependency directories and likely credentials can be absent. Missing dependencies, excluded fixtures and read-only files can change test results. Treat these checks as partial evidence. Output filtering cannot guarantee removal of every secret. Use only trusted projects suitable for the selected providers.
 
 ## Exceptional effort
 

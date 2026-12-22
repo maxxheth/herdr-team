@@ -14,6 +14,8 @@ import sys
 import tempfile
 
 from hc_preflight import check_ready, state_blocked
+import hc_forward
+from hc_probe import prepare_probe
 
 MODELS = {
     "codex": "gpt-6.3-astra",
@@ -58,27 +60,38 @@ elif args[0]=='agy' and '--input-format' in args:
     result=subprocess.run(args,input=packet.encode(),stdout=subprocess.PIPE)
     failure="provider"
     try:
-        if result.returncode:
-            raise ValueError
-        failure="malformed" if result.stdout.strip() else "empty"
+        if not result.returncode:
+            failure="malformed" if result.stdout.strip() else "empty"
         events=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
         if any(not isinstance(e,dict) for e in events):
             raise ValueError
         if any(e.get("event")=="error" for e in events):
             failure="provider"
             raise ValueError
-        if d.name=="plan":
+        if d.name=="plan" or d.name.startswith("probe-"):
             for e in events:
                 kind=e.get("event")
                 if kind not in ("permission","warning","tool_error","tool_result",
                                 "permission_denied","permission_required"):
                     continue
-                detail=json.dumps(e).lower()
+                if kind=="tool_result":
+                    # File contents can themselves quote errors. Inspect status
+                    # and error fields, never search a successful read's payload.
+                    fields=(e,e.get("result"))
+                    detail=json.dumps([obj.get(k) for obj in fields if isinstance(obj,dict)
+                        for k in ("status","error","code","reason")]).lower()
+                    if any(isinstance(obj,dict) and (obj.get("is_error") is True or
+                           obj.get("status") in ("ERROR","FAILED")) for obj in fields):
+                        detail=json.dumps(e).lower()
+                else:
+                    detail=json.dumps(e).lower()
                 if (any(word in detail for word in ("permission denied","permission required",
                         "permission_denied","permission_required","auto-denied",'"denied"'))
                         or ("required the" in detail and "permission" in detail)):
                     failure="permission"
                     raise ValueError
+        if result.returncode:
+            raise ValueError
         reply, = [e.get("result") for e in events if e.get("event")=="result"]
         if isinstance(reply,dict) and reply.get("status") not in (None,"SUCCESS"):
             failure="provider"
@@ -86,9 +99,9 @@ elif args[0]=='agy' and '--input-format' in args:
                 or not isinstance(reply.get("response"),str)):
             raise ValueError
         (d/'answer').write_text(reply["response"])
-    except ValueError:
+    except (ValueError, RecursionError):
         (d/'agy-error.log').write_bytes(result.stdout)
-        if d.name=="plan":
+        if d.name=="plan" or d.name.startswith("probe-"):
             (d/'failure').write_text(failure)
         print("AGY response failed, see agy-error.log", file=sys.stderr)
         sys.exit(result.returncode or 1)
@@ -156,7 +169,9 @@ def planner_context(root):
     return json.dumps(found)
 
 
-def command(role, effort, writing, *, planning=False):
+def command(role, effort, writing, *, planning=False, investigating=False):
+    if investigating:
+        check(role == "helium" and not writing, "Invalid investigator role")
     if planning:
         check(role == "agy" and not writing, "Invalid planner role")
     model = MODELS[role]
@@ -168,6 +183,10 @@ def command(role, effort, writing, *, planning=False):
             "--ephemeral",
             "--skip-git-repo-check",
             "--ignore-user-config",
+            "--disable",
+            "shell_tool",
+            "--disable",
+            "unified_exec",
             "--disable",
             "hooks",
             "--disable",
@@ -186,7 +205,7 @@ def command(role, effort, writing, *, planning=False):
             "workspace-write" if writing else "read-only",
         ]
     if role in ("sonnet", "claude"):
-        tools = "Read,Glob,Grep" + (",Write,Edit,Bash" if writing else "")
+        tools = "Read,Glob,Grep" + (",Write,Edit" if writing else "")
         return [
             "claude",
             "--print",
@@ -205,11 +224,20 @@ def command(role, effort, writing, *, planning=False):
             "--permission-mode",
             "default" if writing else "plan",
         ]
-    deny = ["mcp(*)"]
+    deny = ["mcp(*)", "command(*)", "unsandboxed(*)"]
     if not writing:
-        deny.extend(["write_file(*)", "unsandboxed(*)"])
+        deny.append("write_file(*)")
+    if planning or investigating:
+        deny.extend(["read_url(*)", "execute_url(*)"])
     if planning:
-        deny.extend(["command(*)", "read_file(*)", "read_url(*)", "execute_url(*)"])
+        deny.append("read_file(*)")
+    settings = {"permissions": {"deny": deny}}
+    if not writing:
+        # --mode plan is ignored with slash expansion disabled. Stay out of
+        # auto mode and apply explicit deny rules independently of the mode.
+        settings["agentMode"] = ""
+        if investigating:
+            settings["permissions"]["allow"] = ["read_file(source.json)"]
     return [
         "agy",
         "--model",
@@ -218,12 +246,11 @@ def command(role, effort, writing, *, planning=False):
         effort,
         "--disable-slash-commands",
         "--settings",
-        json.dumps({"permissions": {"deny": deny}}),
+        json.dumps(settings),
         "--input-format",
         "stream-json",
         "--output-format",
         "stream-json",
-        *([] if writing else ["--mode", "plan"]),
     ]
 
 
@@ -236,9 +263,13 @@ def parse(text):
     return answer
 
 
-def planner_response(folder, tag, rc):
+class ProbeError(RuntimeError):
+    """Only fixed categories may be included in the public probe report."""
+
+
+def investigation_response(folder, tag, rc, *, agy):
     # Only fixed diagnostic labels leave the private job directory.
-    reason = "provider failure"
+    reason = "timeout" if rc == 124 else "provider failure"
     if rc:
         failure = folder / "failure"
         if failure.exists():
@@ -254,7 +285,9 @@ def planner_response(folder, tag, rc):
         b"permission_denied",
         b"permission_required",
     )
-    for path in (folder / "log", folder / "agy-error.log"):
+    # Other providers can echo the request and findings to stderr on success.
+    logs = (folder / "log", folder / "agy-error.log") if agy or rc else ()
+    for path in logs:
         if path.exists():
             with path.open("rb") as stream:
                 for line in stream:
@@ -267,6 +300,7 @@ def planner_response(folder, tag, rc):
                             "user",
                             "assistant",
                             "message",
+                            "tool_result",
                         ):
                             continue
                     line = line.lower()
@@ -282,8 +316,10 @@ def planner_response(folder, tag, rc):
         reason = "malformed response" if data.strip() else "empty response"
         try:
             return parse(data.decode())
-        except (ValueError, RuntimeError):
+        except (ValueError, RuntimeError, RecursionError):
             pass
+    if folder.name.startswith("probe-"):
+        raise ProbeError(reason)
     raise RuntimeError(
         f"Planner {reason} ({tag} exited {rc}). Inspect private records in {folder} "
         "and hc ls before retrying."
@@ -325,8 +361,8 @@ def launch(run, root, name, model, effort, prompt, cmd):
     ]
     with (folder / "log").open("wb") as log:
         rc = sp.run(argv, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT).returncode
-    if name == "plan":
-        return planner_response(folder, tag, rc)
+    if name == "plan" or name.startswith("probe-"):
+        return investigation_response(folder, tag, rc, agy=cmd[0] == "agy")
     log = folder / ("agy-error.log" if (folder / "agy-error.log").exists() else "log")
     check(rc == 0, f"{tag} exited {rc}. Check {log} and hc ls before retrying.")
     try:
@@ -351,22 +387,45 @@ class Team:
         else:
             check(effort in ("low", "medium", "high", "xhigh"), "Effort denied")
         prompt = RULES + instructions + "\nOriginal request " + json.dumps(self.task)
+        project = root or self.root
         planning = name == "plan"
+        investigating = name.startswith("probe-") and role == "helium"
         if planning:
             root = self.run / "empty-plan"
             root.mkdir(mode=0o700)
-        answer = launch(
-            self.run,
-            root or self.root,
-            name,
-            MODELS[role],
-            effort,
-            prompt,
-            command(role, effort, writing, planning=planning),
+        elif investigating:
+            root = self.run / ("source-" + name)
+            prompt += prepare_probe(
+                self.root,
+                root,
+                (instructions.partition("\n")[2] or instructions) + " " + self.task,
+                JOB_INPUT_LIMIT - len(prompt.encode()) - len(hc_forward.RULES) - 1,
+            )
+        cmd = command(
+            role, effort, writing, planning=planning, investigating=investigating
         )
         folder = self.run / name
-        if name == "plan":
-            return answer
+
+        def invoke(message, index):
+            step = f"{name}-r{index}" if index else name
+            return launch(
+                self.run, root or project, step, MODELS[role], effort, message, cmd
+            )
+
+        if planning:
+            plan = invoke(prompt, 0)
+            check("command_request" not in plan, "Planner cannot request commands")
+            return plan
+        phase = (
+            "max"
+            if effort == "max"
+            else "write"
+            if writing
+            else "probe"
+            if name.startswith("probe-")
+            else "review"
+        )
+        answer = hc_forward.run(project, folder, phase, prompt, invoke)
         summary = answer.get("summary")
         check(
             isinstance(summary, str) and summary.strip(), f"Missing summary in {folder}"
@@ -374,8 +433,28 @@ class Team:
         verdict = answer.get("verdict")
         if writing:
             check(verdict == "done", f"Blocked in {name}: {summary}")
+        elif name.startswith("probe-"):
+            check(verdict in ("pass", "fail", "blocked"), "Invalid probe verdict")
         else:
             check(verdict in ("pass", "fail"), f"Invalid verdict in {folder}")
+        if writing and project != self.root and "new_files" in answer:
+            paths = answer["new_files"]
+            check(
+                isinstance(paths, list)
+                and len(paths) <= 100
+                and all(
+                    isinstance(path, str)
+                    and path
+                    and (project / path).is_file()
+                    and (project / path).resolve().is_relative_to(project.resolve())
+                    and not Path(path).is_absolute()
+                    and ".." not in Path(path).parts
+                    for path in paths
+                ),
+                "Invalid new files",
+            )
+            if paths:
+                git(project, "--literal-pathspecs", "add", "-N", "--", *paths)
         return verdict, summary
 
     def plan(self, lead, swarm):
@@ -417,7 +496,9 @@ no ordering dependencies. Use at most 8 probes, fewer for small tasks. """
             "Malformed plan task or probe list",
         )
         # Reserve space for fixed instructions. Check dynamic evidence at launch.
-        budget = JOB_INPUT_LIMIT - len(json.dumps(self.task)) - 1024
+        budget = (
+            JOB_INPUT_LIMIT - len(json.dumps(self.task)) - len(hc_forward.RULES) - 1024
+        )
         try:
             check(
                 all(len(item.encode()) < budget for item in tasks + probes),
@@ -440,15 +521,55 @@ no ordering dependencies. Use at most 8 probes, fewer for small tasks. """
 
         def probe(item):
             i, role = item
-            return self.job(
-                f"probe-{i}",
-                role,
-                "low" if role == "codex" else "medium",
-                'Read only. Return {"verdict":"pass" or "fail","summary":"evidence and risks"}. '
-                + probes[i],
-            )[1]
+            name = f"probe-{i}"
+            result = dict(name=name, role=role, model=MODELS[role])
+            try:
+                verdict, summary = self.job(
+                    name,
+                    role,
+                    "low" if role == "codex" else "medium",
+                    'Read only. Return {"verdict":"pass" or "fail" or "blocked",'
+                    '"summary":"evidence and risks"}. Use fail for negative findings '
+                    "and blocked when unable to investigate.\n" + probes[i],
+                )
+                result.update(verdict=verdict, summary=summary)
+                if verdict == "blocked":
+                    result["error"] = "blocked"
+            except (ProbeError, hc_forward.ForwardError) as exc:
+                result["error"] = str(exc)
+            except (TimeoutError, sp.TimeoutExpired):
+                result["error"] = "timeout"
+            except OSError:
+                result["error"] = "launch failure"
+            except RuntimeError as exc:
+                reason = str(exc)
+                if reason.startswith(("Missing summary in ", "Invalid probe verdict")):
+                    result["error"] = "malformed response"
+                else:
+                    result["error"] = {
+                        "Probe context unavailable": "context unavailable",
+                        "Job input too large. Split this task.": "input too large",
+                    }.get(reason, "probe failure")
+            except Exception:
+                # An unexpected exception in one worker must not mask its peers.
+                result["error"] = "probe failure"
+            return result
 
         evidence = pool(assignments, probe)
+        if evidence:
+            record = self.run / "probes.json"
+            record.write_text(json.dumps(evidence, indent=2) + "\n")
+            failures = [
+                f"{item['name']} ({item['model']}): {item['error']}"
+                for item in evidence
+                if "error" in item
+            ]
+            if failures:
+                raise RuntimeError(
+                    "Probe failures: "
+                    + ", ".join(failures)
+                    + f". Inspect private records in {record} and hc ls before retrying."
+                )
         return lead, tasks, plan.get("independent") is True, evidence, level
 
     def implement(self, item):
@@ -457,7 +578,7 @@ no ordering dependencies. Use at most 8 probes, fewer for small tasks. """
         effort = "max" if i == 1 and self.case else "medium"
         work = WRITE + "\nAssignment " + task + "\nEvidence " + json.dumps(context)
         if root != self.root:
-            work += "\nIn this isolated worktree, mark only intended new source files with git add -N -- <path>."
+            work += "\nIn this isolated worktree, return new_files as an array of intended new relative file paths. The coordinator handles intent-to-add."
         report = self.job(
             f"implement-{i}", role, effort, work, writing=True, root=root
         )[1]

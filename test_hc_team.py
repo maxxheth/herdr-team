@@ -27,6 +27,10 @@ assert os.getenv("HERDR_MANAGED_JOB") == "1"
 if "--input-format" in args:
     msg=json.loads(sys.stdin.read())
     assert msg["event"]=="user"
+    if Path.cwd().name.startswith("source-probe-"):
+        assert {p.name for p in Path.cwd().iterdir()}=={"source.json"}
+        assert "--mode" not in args and "--disable-slash-commands" in args
+        assert json.loads(args[args.index("--settings")+1])["permissions"]["allow"]==["read_file(source.json)"]
     prompt=msg["message"]["content"]
 else:
     prompt=sys.stdin.read() if args[-1]=="-" or Path(args[0]).name=="claude" else args[-1]
@@ -138,7 +142,9 @@ class Test(unittest.TestCase):
                 settings = json.loads(args[args.index("--settings") + 1])
                 deny = settings["permissions"]["deny"]
                 self.assertIn("mcp(*)", deny)
-                for rule in ("write_file(*)", "unsandboxed(*)"):
+                self.assertIn("unsandboxed(*)", deny)
+                self.assertIn("command(*)", deny)
+                for rule in ("write_file(*)",):
                     self.assertEqual(rule in deny, not writing)
 
     def test_bounded_planner_context(self):
@@ -150,7 +156,7 @@ class Test(unittest.TestCase):
             json.loads(team.planner_context(self.root)), ["package.json", "src/"]
         )
         args = team.command("agy", "xhigh", False)
-        self.assertNotIn("command(*)", args[args.index("--settings") + 1])
+        self.assertIn("command(*)", args[args.index("--settings") + 1])
 
     def test_invalid_plan_never_dispatches(self):
         plan = dict(
