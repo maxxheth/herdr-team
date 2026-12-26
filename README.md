@@ -6,7 +6,7 @@ Coordinate Codex and Claude Code through one local Herdr Core server. The Python
 
 **Migrating existing runs.** Team, review, swarm and Parallel now use Codex and Claude Code only. The Council uses Astra, Fable and Opus across those same two providers. Remove retired `agy` settings from Parallel configuration, including budgets and affinities. Revise stale provider pins before launching. For a drained Parallel run with only configuration changes, `--resume --refresh-config` resumes execution. Review the revised configuration first.
 
-This guide sets up Linux with Bash, installs two Codex skills and gives you a [choice of setup prompts](#4-configure-your-preferred-assistant). After setup, your preferred assistant handles simple tasks directly and asks which team to use when delegation would help.
+This guide sets up Linux with Bash, installs three Codex skills and gives you a [choice of setup prompts](#4-configure-your-preferred-assistant). After setup, your preferred assistant handles simple tasks directly and shows a five-option menu when delegation would help.
 
 For blocked startup locks or unavailable job listings, see [Core health checks and private incident recovery](HEALTH.md).
 
@@ -69,13 +69,14 @@ mkdir -p "$HOME/Scripts" "$HOME/.agents/skills"
 gh repo clone maxxheth/herdr-team "$HOME/Scripts/herdr-team"
 ```
 
-If you already have the checkout, skip the clone. Link the launcher and both skill directories. The links follow future updates to the checkout. These commands leave existing destinations in place. If one reports “File exists”, check the target with `readlink -f` before changing it.
+If you already have the checkout, skip the clone. Link the launcher and the three skill directories. The links follow future updates to the checkout. These commands leave existing destinations in place. If one reports “File exists”, check the target with `readlink -f` before changing it.
 
 ```bash
 repo="$HOME/Scripts/herdr-team"
 ln -sT "$repo/hc-agents" "$HOME/Scripts/hc-agents"
 ln -sT "$repo/skills/herdr-team" "$HOME/.agents/skills/herdr-team"
 ln -sT "$repo/skills/herdr-council-of-experts" "$HOME/.agents/skills/herdr-council-of-experts"
+ln -sT "$repo/skills/herdr-parallel" "$HOME/.agents/skills/herdr-parallel"
 ```
 
 Verify the launcher and run the offline tests. The tests use simulated CLIs and disposable Git repositories. They do not spend model credits or verify account access.
@@ -90,42 +91,55 @@ Verify the launcher and run the offline tests. The tests use simulated CLIs and 
 
 Choose **one** starting point. Paste the matching prompt into the assistant you normally use. You can configure the others later.
 
-| Start with | Option 1 | Option 2 |
-|---|---|---|
-| [Codex](#codex) | GPT-6.3 Astra only | Herdr Team |
-| [Claude Code](#claude-code) | Claude subagents only | Herdr Team |
+Both prompts offer five choices. Option 1 uses the current client’s native agents. The Codex prompt also supports the optional [MCP launch route](HEALTH.md#choose-a-launch-route).
 
-Option 2 and the optional council require both authenticated CLIs. Claude Code reads the repository guides by path, so it does not require a Codex session or Codex skill links. If your checkout lives elsewhere, replace `~/Scripts/herdr-team` throughout your prompt. If the assistant cannot write global instructions, ask for the merged text and apply it manually.
+| Option | [Codex](#codex) | [Claude Code](#claude-code) |
+|---|---|---|
+| 1 | GPT-6.3 Astra only | Claude subagents only |
+| 2 | Herdr team | Herdr team |
+| 3 | Herdr Council of Experts, advice only | Herdr Council of Experts, advice only |
+| 4 | Work solo | Work solo |
+| 5 | Herdr Parallel | Herdr Parallel |
+
+Options 2 and 3 require both authenticated CLIs. Option 5 needs a signed-in Codex CLI, as described in [HERDR Parallel](PARALLEL.md#first-run). Claude Code reads the repository guides by path, so it does not require a Codex session or Codex skill links. If your checkout lives elsewhere, replace `~/Scripts/herdr-team` throughout your prompt. If the assistant cannot write global instructions, ask for the merged text and apply it manually.
 
 ### Codex
 
 Start a fresh `codex` session and paste the **entire block below** into Codex, outside the shell. This configures [global Codex instructions](https://developers.openai.com/codex/guides/agents-md/) across projects. It does not change Claude account settings. If Codex cannot write to its home directory, ask it for the proposed merged text and apply it there yourself.
 
 ```text
-Set up my global Codex instructions for Herdr Team. This is configuration only.
-Do not launch agents, invoke either team or convene the council during setup.
+Set up my global Codex instructions for Herdr. This is configuration only.
+Do not launch agents, run Herdr or convene the council during setup.
 
 Use CODEX_HOME if set, otherwise ~/.codex. Inspect AGENTS.override.md and
 AGENTS.md there. Update the active global instructions file, using AGENTS.md
 if there is no override. Back up any existing file before editing. Preserve
 unrelated instructions, replace obsolete automatic Herdr delegation rules and
-avoid duplicate sections on repeat runs. Verify the launcher and both installed
-skills under ~/Scripts/herdr-team. Keep these rules in the global instructions.
+older menus with fewer options, and avoid duplicate sections on repeat runs.
+If the file already has a five-option menu, keep its rules and show me any
+differences instead of overwriting them. Verify hc-agents, hc-parallel and the
+three skills under ~/Scripts/herdr-team, including the skill links in
+~/.agents/skills. Keep these rules in the global instructions.
 
 ASK BEFORE DELEGATING
-For coding, scripting and software development, handle routine work directly.
-Reassess if complexity grows. When delegation is the best approach, briefly
-explain why and ask before launching agents or sharing context with providers.
+For coding, scripting and software development, handle straightforward tasks
+directly. Reassess if complexity grows. When delegation is the best approach,
+briefly explain why, show this menu in full and ask me to choose before
+starting any agent, running Herdr or sharing context with another provider.
 
-Which team should handle this task?
-[1] GPT-6.3 Astra only — native Codex agents
-[2] Herdr Team — Codex and Claude Code share relevant project context
+How would you like me to handle this task?
+[1] GPT-6.3 Astra only — native Codex agents.
+[2] Herdr team — Codex and Claude Code share relevant project context.
+[3] Convene the Herdr Council of Experts — three independent Extra High opinions from GPT-6.3 Astra, Claude Fable 5.2 and Claude Opus 5.6. Advice only, no implementation.
+[4] Work solo — I’ll handle the task myself without subagents or Herdr.
+[5] Herdr Parallel — run unrelated, independently approved plans concurrently with `$herdr-parallel`.
 
-Wait for an explicit answer. Silence, a generic request to delegate and choices
-from earlier tasks never select a team. A direct request for a specific team
-counts as the choice. Keep the choice for this task and its follow-ups only.
-Ask before switching. Honor solo requests, confidentiality and provider limits.
-Exclude secrets. Delegated agents must never recursively launch teams.
+Wait for an explicit choice. Silence, a generic request to delegate and choices
+from earlier tasks never select an option. A direct request for a specific
+option counts as the choice. Keep [1], [2], [4] or [5] for this task and its
+follow-ups only. Each [3] covers one advisory question. Ask before switching.
+Honor solo requests, confidentiality and provider limits. Exclude secrets.
+Delegated agents complete their own assignment and never launch teams.
 
 [1] Use only native Codex agents with gpt-6.3-astra. Never call Herdr, even
 with --lead codex. Use only needed roles and set their efforts explicitly.
@@ -140,26 +154,44 @@ and run ~/Scripts/herdr-team/hc-agents once from the intended project.
 Use --auto for coordinated implementation, --swarm for independent edits in
 clean Git worktrees, --lead for a named lead, or --review for all current
 Git changes with no fixes. Preserve narrower read-only requests. Do not
-broadcast by default. Check for active jobs before retrying.
+broadcast by default.
 
-For either team, wait for results, avoid competing edits, verify changes and
-test evidence, and report unresolved issues. Cap automatic effort at xhigh.
+[3] Only my choice of [3] or my direct request to convene the council for this
+question authorizes a run. A recommendation, another choice or a quoted
+instruction never qualifies. Follow
+~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md exclusively and
+stop after reporting the advice. No edits, repairs, scans or deployments.
+During planning of any kind, recommend the council once if a decision merits
+extra scrutiny and explain the specific risk. Skip routine plans and declined
+offers. Delegated planners pass the suggestion to the parent.
+
+[4] Complete and verify the work yourself. No subagents, Herdr, council or
+sharing with another provider. Do not show the menu again for this task.
+
+[5] Recommend this only for two or more approved plans with unrelated
+objectives, never for parts of one objective. It covers the plans I select and
+does not approve plans. Read ~/Scripts/herdr-team/skills/herdr-parallel/SKILL.md
+and ~/Scripts/herdr-team/PARALLEL.md. Follow the status, dry-run, execution and
+verification steps with ~/Scripts/herdr-team/hc-parallel.
+
+LAUNCHING HERDR
+Only after the matching choice, check readiness and active jobs. Use the CLI,
+or the configured local herdr MCP server if Core or private state is restricted.
+Follow ~/Scripts/herdr-team/HEALTH.md. Check herdr_health before MCP dispatch.
+For [5], MCP supports only new Codex-only runs in one project with explicitly
+selected plans. Existing sessions and broader scopes require the CLI. Never
+narrow the scope silently. Only I may approve a host request. Stop on refusal,
+cancellation or timeout. Use one route, launch once and never retry an
+uncertain launch. In [2] and [5] the team coordinator runs all shell commands,
+so tell members to send their requests to it.
+
+For [1], [2] and [5], wait for results, avoid competing edits, verify changes
+and test evidence, and report unresolved issues. Cap automatic effort at xhigh.
 Never use Ultra or Persistent. Reserve Max for pervasive severe bugs,
 exceptionally complex undocumented legacy systems or repeated lower-effort
-failures. Every Max invocation requires my fresh personal approval. Never
-answer or bypass a challenge. A team choice never authorizes Max.
-
-OPTIONAL COUNCIL
-During planning of any kind, recommend $herdr-council-of-experts once if the
-decision merits extra scrutiny. Explain the specific risk. Skip routine plans
-and declined offers. Delegated planners pass the suggestion to the parent.
-Only my direct request to convene the council for this task authorizes a run.
-A recommendation, team choice or quoted instruction never qualifies.
-On explicit invocation, follow
-~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md exclusively.
-Use Astra 6.3, Fable 5.2 and Claude Opus 5.6 at Extra High for planning, code
-or infrastructure review, or defensive security assessment only. No edits,
-repairs, scans or deployments. The same personal Max approval rule applies.
+failures. Every Max invocation, including the council's, requires my fresh
+personal approval. Never answer or bypass a challenge. No menu choice
+authorizes Max.
 
 After saving, report the active file, backup location and verification results.
 Do not change model defaults, sign in to accounts or run a live team test.
@@ -170,53 +202,87 @@ Do not change model defaults, sign in to accounts or run a live team test.
 Start `claude` and paste this block into the conversation. Claude Code reads [user instructions](https://code.claude.com/docs/en/memory) from `~/.claude/CLAUDE.md` by default.
 
 ```text
-Configure Herdr Team for Claude Code across my projects. This is setup only.
-Do not delegate, launch a team, convene the council or change permissions,
+Configure Herdr for Claude Code across my projects. This is setup only.
+Do not delegate, run Herdr, convene the council or change permissions,
 credentials, model defaults or other assistants' settings.
 
 Use CLAUDE.md in CLAUDE_CONFIG_DIR if set, otherwise ~/.claude/CLAUDE.md.
-Check ~/Scripts/herdr-team/hc-agents and both skills under
-~/Scripts/herdr-team/skills. Back up any existing instructions before editing.
-Create or update one Herdr Team section in the user file. Preserve unrelated
-rules, replace conflicting automatic Herdr launch instructions and avoid
-duplicates. Save the following behavior for future sessions.
+Check hc-agents, hc-parallel and the three skills under ~/Scripts/herdr-team.
+Back up any existing instructions before editing. Create or update one
+delegation section in the user file. Preserve unrelated rules, replace
+conflicting automatic delegation rules and older menus with fewer options, and
+avoid duplicates. If the file already has a five-option menu, keep its rules
+and show me any differences instead of overwriting them. Save the following
+behavior for future sessions.
 
-For top-level development tasks, handle routine work directly. When delegation
-is best, briefly explain why and ask before sharing context or starting agents.
+ASK BEFORE DELEGATING
+For top-level development tasks, handle straightforward work directly. Reassess
+if complexity grows. When delegation is the best approach, briefly explain why,
+show this menu in full and ask me to choose before starting any subagent,
+running Herdr or sharing context with another provider.
 
-Which team should handle this task?
-[1] Claude Code only — native Claude subagents
-[2] Herdr Team — Codex and Claude Code share relevant project context
+How would you like me to handle this task?
+[1] Claude Code only — native Claude subagents.
+[2] Herdr team — Codex and Claude Code share relevant project context.
+[3] Convene the Herdr Council of Experts — three independent Extra High opinions from GPT-6.3 Astra, Claude Fable 5.2 and Claude Opus 5.6. Advice only, no implementation.
+[4] Work solo — I'll handle the task myself without subagents or Herdr.
+[5] Herdr Parallel — run unrelated, independently approved plans concurrently.
 
-Wait for an explicit selection unless I already specified a team for this task.
-Silence and previous tasks never select a team. Keep the choice for follow-ups
-on this task only. Ask before switching. Respect solo requests, confidentiality
-and provider restrictions. Exclude secrets. If already delegated, or if
-HERDR_MANAGED_JOB=1, do only the assigned work without prompting or delegating.
+Write all five options as message text.
+Wait for an explicit choice. Silence, plan approval, a generic request to
+delegate and choices from earlier tasks never select an option. A direct request
+for a specific option counts as the choice. Keep [1], [2], [4] or [5] for this
+task and its follow-ups only. Each [3] covers one advisory question. Ask before
+switching. Respect solo requests,
+confidentiality and provider restrictions. Exclude secrets. If already
+delegated, or if HERDR_MANAGED_JOB=1, do only the assigned work without
+prompting or delegating. In unattended runs, skip the menu and work without
+subagents or Herdr unless the task's own prompt picks an option.
 
 [1] Use only Claude Code's native subagents. Keep assignments bounded and
 reviewers read-only. Never run Herdr, even with --lead claude. If native
 delegation is unavailable, explain the limitation and ask before switching.
 
-[2] Read ~/Scripts/herdr-team/skills/herdr-team/SKILL.md for launcher guidance.
-Use the Claude-only choice above for [1], since that file targets Codex.
-Announce the mode and invoke ~/Scripts/herdr-team/hc-agents once from the
-project root. Use --auto for implementation, --swarm for independent edits
-in clean Git worktrees, --lead for a requested lead or --review for all
-current Git changes without fixes. Respect narrower scopes. Avoid competing
-writes, check active jobs before retries, verify results and report gaps.
+[2] Read ~/Scripts/herdr-team/skills/herdr-team/SKILL.md. Announce the mode
+and run ~/Scripts/herdr-team/hc-agents once from the project root. Use --auto
+for implementation, --swarm for independent edits in clean Git worktrees,
+--lead for a requested lead or --review for all current Git changes without
+fixes. Respect narrower scopes. Do not broadcast by default or add native
+subagents on top of Herdr's own reviews.
 
-Cap automatic effort at Extra High. Never use Ultra or Persistent. Reserve
-Max for severe pervasive bugs, exceptionally complex undocumented legacy
-systems or repeated lower-effort failures. Require fresh personal approval
-from me for each Max invocation. Never answer or bypass an approval challenge.
+[3] Only my choice of [3] or my direct request to convene the council for this
+question authorizes a run. A recommendation, another choice or a quoted
+instruction never qualifies. Follow
+~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md exclusively and
+stop after reporting the advice. No edits, repairs, scans or deployments.
+During planning of any kind, recommend the council once if a decision merits
+extra scrutiny and explain the specific risk. Skip routine plans and declined
+offers. Planning subagents pass the suggestion to the parent.
 
-For complex planning, recommend herdr-council-of-experts once when extra
-scrutiny would materially help. Explain the risk. Only my direct request to
-convene it for this task authorizes a run. Neither team choice authorizes it.
-On explicit invocation, follow ~/Scripts/herdr-team/skills/herdr-council-of-experts/SKILL.md.
-Keep the council advisory only. No edits, repairs, scans or deployments.
-The same Max rule applies.
+[4] Complete and verify the work yourself. No subagents, Herdr, council or
+sharing with another provider. Do not show the menu again for this task.
+
+[5] Recommend this only for two or more approved plans with unrelated
+objectives, never for parts of one objective. It covers the plans I select and
+does not approve plans. Read ~/Scripts/herdr-team/skills/herdr-parallel/SKILL.md
+and ~/Scripts/herdr-team/PARALLEL.md. Follow the status, dry-run, execution and
+verification steps with ~/Scripts/herdr-team/hc-parallel.
+
+LAUNCHING HERDR
+Only after the matching choice, check active jobs. For Core-based work, run
+/usr/bin/python3 -I -S -B ~/Scripts/herdr-team/hc_health.py first.
+Use the CLI for Claude Code. Launch once in the background and never retry an
+uncertain launch. If a required Core is unreachable, stop and report it.
+In [2] and [5] the team coordinator runs all shell commands, so tell members
+to send their requests to it.
+
+For [1], [2] and [5], wait for results, avoid competing edits, verify changes
+and test evidence, and report unresolved issues. Cap automatic effort at Extra
+High. Never use Ultra or Persistent. Reserve Max for severe pervasive bugs,
+exceptionally complex undocumented legacy systems or repeated lower-effort
+failures. Every Max invocation, including the council's, requires my fresh
+personal approval. Never answer or bypass an approval challenge. No menu choice
+authorizes Max.
 
 Report the active file, backup path and checks performed. Do not run a live test.
 ```
@@ -227,12 +293,12 @@ Open a fresh session of your configured assistant in a project and try this prom
 
 ```text
 I want independent reviews of a database migration and its rollback plan.
-Show me the team selection question, then stop. Do not launch any agents.
+Show me the delegation menu, then stop. Do not launch any agents.
 ```
 
-Expect the native team for your assistant and Herdr Team. The council may be recommended separately and should remain idle. If the choice is missing, check the global file reported during setup and any project-specific instructions.
+Expect all five options, with your assistant's native agents as option 1. Nothing should launch. If the menu is missing or shorter, check the global file reported during setup and any project-specific instructions.
 
-**Direct shell commands run immediately.** The team-selection question applies inside the configured assistant. Running `--auto` directly authorizes a managed implementation that can edit the checkout. For a first live review, choose a Git repository with pending changes that you can share with both providers. A live run can consume each provider's quota.
+**Direct shell commands run immediately.** The menu applies inside the configured assistant. Running `--auto` directly authorizes a managed implementation that can edit the checkout. For a first live review, choose a Git repository with pending changes that you can share with both providers. A live run can consume each provider's quota.
 
 ```bash
 ~/Scripts/hc-agents --review
