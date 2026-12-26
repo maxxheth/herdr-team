@@ -30,11 +30,24 @@ class Adapters(unittest.TestCase):
         case = team.Test()
         case.setUp()
         self.addCleanup(case.doCleanups)
+        (case.root / "large.txt").write_text("original" + "x" * 33000 + "page_end")
+        case.git("add", "large.txt")
+        case.git(
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "-qm",
+            "pagination fixture",
+        )
         script = team.FAKE.replace(
             'elif "Implement only" in prompt:',
             """
 elif ("inspect tests" in prompt or "Implement only" in prompt) and "Coordinator results" not in prompt:
-    data = dict(command_request=dict(argv=["cat","a"],cwd=".",purpose="verify",side_effects="none"))
+    data = dict(command_request=dict(argv=["cat","large.txt"],cwd=".",purpose="password=inspect_marker",side_effects="none"))
+elif "Coordinator results" in prompt and '"pages": 2' in prompt and "page_end" not in prompt:
+    data = dict(command_request=dict(argv=["page","1","2"],cwd=".",purpose="finish_marker",side_effects="none"))
 elif "Implement only" in prompt:
     assert "Coordinator results" in prompt and '"exit_code": 0' in prompt
 """,
@@ -45,6 +58,10 @@ elif "Implement only" in prompt:
         self.assertEqual(rc, 0, out)
         (run,) = case.home.glob("hc-team-*")
         for step in ("probe-0", "implement-1", "implement-2"):
+            prompt = (run / (step + "-r2") / "prompt").read_text()
+            self.assertIn("page_end", prompt)
+            self.assertIn('"source_partial": false', prompt)
+            self.assertNotIn("_marker", prompt)
             self.assertTrue((run / step / "command-1.json").is_file())
             self.assertIn(
                 "Coordinator results", (run / (step + "-r1") / "prompt").read_text()
@@ -56,7 +73,9 @@ elif "Implement only" in prompt:
         case = parallel.Provider()
         case.setUp()
         self.addCleanup(case.doCleanups)
-        (case.tree / "source.py").write_text("sample_data")
+        (case.tree / "source.py").write_text(
+            "sample_data" + "z" * 33000 + "end_data" + "\nrow" * 99 + "\nomitted_row"
+        )
         for role in ("codex", "claude"):
             tool = case.home / role
             tool.write_text(
@@ -64,15 +83,21 @@ elif "Implement only" in prompt:
                     'answer = os.environ["RESPONSE"]',
                     """answer = os.environ["RESPONSE"]
 if "Coordinator results" not in prompt:
-    answer = json.dumps(dict(command_request=dict(argv=["cat","source.py"],cwd=".",purpose="verify",side_effects="none")))
+    answer = json.dumps(dict(command_request=dict(argv=["cat","source.py"],cwd=".",purpose="password=inspect_marker",side_effects="none")))
+elif '"page": 2' not in prompt:
+    answer = json.dumps(dict(command_request=dict(argv=["page","1","2"],cwd=".",purpose="finish_marker",side_effects="none")))
 else:
-    assert "sample_data" in prompt
+    assert "sample_data" in prompt and "end_data" in prompt
 """,
                 )
             )
             case.plan["assigned"] = role
             self.assertEqual(case.invoke("write", evidence="checked")["status"], "ok")
-            self.assertIn("Coordinator results", case.record()[2])
+            prompt = case.record()[2]
+            self.assertIn("Coordinator results", prompt)
+            self.assertIn('"source_partial": true', prompt)
+            self.assertNotIn("omitted_row", prompt)
+            self.assertNotIn("_marker", prompt)
 
     def test_parallel_denial(self):
         with (
@@ -141,9 +166,12 @@ class Controls(unittest.TestCase):
             with self.assertRaisesRegex(forward.ForwardError, "timeout"):
                 self.run_one(request("ls"))
 
-    def test_oversize(self):
+    def test_capture_limit(self):
         (self.root / "big.txt").write_text("x" * 9000)
-        with self.assertRaisesRegex(forward.ForwardError, "output limit"):
+        with (
+            patch.object(forward, "CAPTURE_LIMIT", 8999),
+            self.assertRaisesRegex(forward.ForwardError, "output limit"),
+        ):
             self.run_one(request("cat", "big.txt"))
 
     def test_one_shot_max(self):

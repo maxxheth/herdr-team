@@ -154,6 +154,10 @@ providers, with a reserved Astra slot and sufficient headroom for Team
 - `inbox` is absolute or relative to the state root. Use absolute project
   paths in shared inboxes. Keep state local and outside target repositories.
 
+## Coordinator output
+
+Parallel uses the [shared coordinator protocol](HC-AGENTS.md) for up to six requests per assignment. Results are redacted and paged at up to 32 KiB per page, with a hard 2 MiB capture limit. Request another page with `["page","1","2"]` for round 1, page 2. Each page uses one request. It reads the same snapshot without running the command again. Report any unexamined pages relevant to verification. When `source_partial` is true, the snapshot itself omits file content. Use a narrower read where possible and report any remaining gaps even after reviewing all pages.
+
 ## Ownership and verification
 
 SQLite `registry.db` is authoritative for admitted plans, history, attempts,
