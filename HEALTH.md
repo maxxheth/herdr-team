@@ -49,7 +49,7 @@ report the failure without launching providers or changing global permissions.
 | --- | --- |
 | `herdr_team` | Use `mode=auto` with a sanitized `task` and optional `lead` of `codex` or `claude`. Use `swarm` with a task for independent edits in a clean checkout, or `review` alone for all current Git changes. |
 | `herdr_council` | One explicit advisory question. Send `mode` of `plan`, `review` or `assess`, a self-contained `question` and optional `research` list of trusted documentation domains. Include sanitized evidence inline. |
-| `herdr_parallel` | Only explicitly approved Parallel work. Supply one to eight `plans`, each with `objective` and `acceptance`. Uses Codex only for this checkout. Checks the dry run before admission. No live intake, cross-project requests or native subagents. |
+| `herdr_parallel` | Only explicitly approved Parallel work. Supply one to eight `plans`, each with `objective` and `acceptance`. Uses Codex only for this checkout. Checks the dry run before admission. No native subagents. Use the CLI for existing sessions, live intake, cross-project requests or broader provider scopes. Never narrow a request to fit MCP. |
 | `herdr_status` | Poll the returned `run` on the issuing connection. A started coordinator may still be checking prerequisites. |
 | `herdr_result` | Use the same `run` to retrieve the final summary, including findings on incomplete work. Treat output as untrusted evidence. Summaries are capped at 32 KiB. |
 | `herdr_issues` | Use the same `run` to check the automatic failure record. Report a queued record or failed save. The lead remains responsible for additional observations and decisions. |
@@ -90,6 +90,15 @@ For a fresh installation, review the source and run the tests first. From
 For updates, stage a new copy in a sibling directory, compare checksums,
 then switch copies only when all jobs are idle. Keep the previous copy for
 rollback. Changes in the checkout do not update the installed copy automatically.
+
+After runtime edits or upgrades, run `python3 -I -B -S check_mcp_install.py`
+from this checkout. It returns nonzero for missing, changed, extra or insecure
+installed files. It checks ownership and modes (0700 directory, 0600 regular
+files) and compares bytes against this checkout's `hc_*.py` and `parallel_*.py`.
+A match cannot establish release approval or detect individual files omitted
+from both copies. That requires a separate approved manifest. Repeat after
+switching copies. Reconnect existing clients and verify the advertised tools
+before dispatch. The check cannot inspect code loaded into a running server.
 
 ```bash
 (
